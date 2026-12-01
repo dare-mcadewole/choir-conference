@@ -170,3 +170,44 @@
     @apply inline-flex items-center justify-center rounded-full border border-ink/15 bg-white px-6 py-3 text-sm font-bold text-ink hover:border-gold hover:text-wine;
   }
 }
+
+/* ---------------------------------------------------------------------------
+   Tailwind v3 port of the tw-animate-css enter/exit helpers used by the
+   shadcn components. `animate-in`/`animate-out` and their keyframes live in
+   tailwind.config.ts; these classes supply the values they animate between.
+   --------------------------------------------------------------------------- */
+@layer utilities {
+  .fade-in-0 {
+    --tw-enter-opacity: 0;
+  }
+  .fade-out-0 {
+    --tw-exit-opacity: 0;
+  }
+  .zoom-in-95 {
+    --tw-enter-scale: 0.95;
+  }
+  .zoom-out-95 {
+    --tw-exit-scale: 0.95;
+  }
+  .slide-in-from-top-2 {
+    --tw-enter-translate-y: -0.5rem;
+  }
+  .slide-in-from-bottom-2 {
+    --tw-enter-translate-y: 0.5rem;
+  }
+  .slide-in-from-left-2 {
+    --tw-enter-translate-x: -0.5rem;
+  }
+  .slide-in-from-right-2 {
+    --tw-enter-translate-x: 0.5rem;
+  }
+  .duration-100 {
+    --tw-animation-duration: 100ms;
+  }
+  .no-scrollbar {
+    scrollbar-width: none;
+  }
+  .no-scrollbar::-webkit-scrollbar {
+    display: none;
+  }
+}

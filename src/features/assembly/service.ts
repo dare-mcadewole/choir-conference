@@ -1,6 +1,7 @@
 import { asc, eq, ilike, or } from "drizzle-orm";
 import { getDb } from "@/db";
 import { assemblies } from "@/features/assembly/schema";
+import { registrations } from "@/features/registration/schema";
 import { slugifyName } from "@/features/shared/utils/slug";
 
 export async function find(search?: string) {
@@ -27,6 +28,30 @@ export async function find(search?: string) {
 }
 
 export type AssemblySummary = Awaited<ReturnType<typeof find>>[number];
+
+export async function findMembers(assemblyId: string) {
+  const db = getDb();
+  const assembly = await db.query.assemblies.findFirst({
+    where: eq(assemblies.id, assemblyId),
+    columns: { id: true, name: true },
+  });
+  if (!assembly) return null;
+
+  const members = await db
+    .select({
+      id: registrations.id,
+      fullName: registrations.fullName,
+    })
+    .from(registrations)
+    .where(eq(registrations.assemblyId, assemblyId))
+    .orderBy(asc(registrations.fullName));
+
+  return { assembly, members };
+}
+
+export type AssemblyMembers = NonNullable<
+  Awaited<ReturnType<typeof findMembers>>
+>;
 
 export class AssemblyCreateError extends Error {
   constructor(message: string) {
