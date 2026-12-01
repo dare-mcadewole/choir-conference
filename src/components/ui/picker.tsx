@@ -69,7 +69,7 @@ export function Picker({
         aria-describedby={ariaDescribedBy}
         aria-invalid={ariaInvalid}
         className={cn(
-          "h-10 w-full rounded-md border-[0.5px] bg-background px-3 text-foreground focus-visible:ring-2 focus-visible:ring-ring/50 aria-invalid:border-destructive aria-invalid:ring-2 aria-invalid:ring-destructive/20",
+          "h-10 w-full rounded-md border-[0.5px] bg-background px-3 text-foreground focus-visible:ring-2 focus-visible:ring-ring/50 aria-[invalid=true]:border-destructive aria-[invalid=true]:ring-2 aria-[invalid=true]:ring-destructive/20",
           className,
         )}
       >
