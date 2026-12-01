@@ -1,3 +1,4 @@
+import { AssemblyMembersDrawer } from "@/features/assembly/components/assembly-members-drawer";
 import { StatisticalBreakdown } from "@/features/dashboard/service";
 import { Trophy } from "lucide-react";
 
@@ -34,12 +35,19 @@ export function AssemblyLeaderboard({
                 {index + 1}
               </span>
               <div className="min-w-0">
-                <p className="truncate font-semibold text-slate-800">
+                <p className="truncate font-semibold text-slate-800 text-sm md:text-base">
                   {assembly.name}
                 </p>
-                <p className="text-xs text-slate-500">
-                  {assembly.family ?? "Not assigned to a music game family yet"}
-                </p>
+                <div className="flex items-center gap-2">
+                  <span className="text-xs text-slate-500">
+                    {assembly.family ?? "Not assigned"}
+                  </span>
+                  &middot;
+                  <AssemblyMembersDrawer
+                    assemblyId={assembly.id}
+                    assemblyName={assembly.name}
+                  />
+                </div>
               </div>
             </div>
             <div className="shrink-0 text-right">
