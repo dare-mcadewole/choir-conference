@@ -3,7 +3,14 @@
 import { useState } from "react";
 import { Building2, ReceiptText, Wallet } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { Picker } from "@/components/ui/picker";
+import {
+  Combobox,
+  ComboboxContent,
+  ComboboxEmpty,
+  ComboboxInput,
+  ComboboxItem,
+  ComboboxList,
+} from "@/components/ui/combobox";
 import { formatCurrency } from "@/lib/utils";
 import type {
   AssemblyBulkPaymentSummary,
@@ -44,29 +51,49 @@ export function BulkPaymentForm({
     );
   }
 
-  const options = assemblies.map((assembly) => ({
-    label: `${assembly.name} · ${assembly.totalRegistrations} registration${
-      assembly.totalRegistrations === 1 ? "" : "s"
-    }`,
-    value: assembly.id,
-  }));
-
   return (
     <div className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_20rem]">
       <section className="rounded-2xl border-hairline border-primary-100 bg-white p-6 shadow-xl shadow-zinc-100 sm:p-8">
-        <label htmlFor="bulk-payment-assembly" className="block">
-          <span className="mb-1.5 block text-xs font-medium text-slate-700">
-            Assembly
-          </span>
-          <Picker
-            id="bulk-payment-assembly"
-            list={options}
-            value={selectedId || null}
-            onValueChange={(value) => setSelectedId(value ?? "")}
-            placeholder="Select an assembly"
-          />
+        <label
+          htmlFor="bulk-payment-assembly"
+          className="mb-1.5 block text-xs font-medium text-slate-700"
+        >
+          Assembly
         </label>
-        <p className="mt-2 text-xs leading-5 text-slate-500">
+        <Combobox
+          items={assemblies}
+          value={selected ?? null}
+          onValueChange={(assembly) => setSelectedId(assembly?.id ?? "")}
+          itemToStringLabel={(assembly) => assembly.name}
+          itemToStringValue={(assembly) => assembly.id}
+          autoHighlight
+        >
+          <ComboboxInput
+            id="bulk-payment-assembly"
+            aria-describedby="bulk-payment-assembly-hint"
+            placeholder="Search assemblies..."
+            showClear
+            className="w-full"
+          />
+          <ComboboxContent>
+            <ComboboxEmpty>No assemblies found.</ComboboxEmpty>
+            <ComboboxList>
+              {(assembly: (typeof assemblies)[number]) => (
+                <ComboboxItem key={assembly.id} value={assembly}>
+                  <span className="truncate">{assembly.name}</span>
+                  <span className="ml-auto shrink-0 text-xs text-muted-foreground">
+                    {assembly.totalRegistrations} registration
+                    {assembly.totalRegistrations === 1 ? "" : "s"}
+                  </span>
+                </ComboboxItem>
+              )}
+            </ComboboxList>
+          </ComboboxContent>
+        </Combobox>
+        <p
+          id="bulk-payment-assembly-hint"
+          className="mt-2 text-xs leading-5 text-slate-500"
+        >
           Choose the assembly whose registrations you want to settle.
         </p>
 
