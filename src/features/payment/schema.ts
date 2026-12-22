@@ -30,6 +30,7 @@ export const payments = pgTable(
     reference: varchar("reference", { length: 120 }).notNull(),
     amount: numeric("amount", { precision: 12, scale: 2 }).notNull(),
     currency: varchar("currency", { length: 3 }).notNull().default("NGN"),
+    subaccountCode: varchar("subaccount_code", { length: 100 }),
     status: paymentStatus("status").notNull().default("PENDING"),
     providerPayload: jsonb("provider_payload"),
     verifiedAt: timestamp("verified_at", { withTimezone: true }),
