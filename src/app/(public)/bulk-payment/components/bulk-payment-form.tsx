@@ -1,8 +1,7 @@
 "use client";
 
-import { useState } from "react";
-import { Building2, ReceiptText, Wallet } from "lucide-react";
-import { Button } from "@/components/ui/button";
+import { useEffect, useMemo, useState } from "react";
+import { Building2, Wallet } from "lucide-react";
 import {
   Combobox,
   ComboboxContent,
@@ -11,11 +10,18 @@ import {
   ComboboxItem,
   ComboboxList,
 } from "@/components/ui/combobox";
-import { formatCurrency } from "@/lib/utils";
+import { Input } from "@/components/ui/input";
+import { getBulkPaymentMembers } from "@/features/payment/actions";
 import type {
   AssemblyBulkPaymentSummary,
+  BulkPaymentMember,
   BulkPaymentRates,
 } from "@/features/payment/service";
+import { PaymentSummary } from "./payment-summary";
+import { RegistrantPicker } from "./registrant-picker";
+import { useBulkPaymentCheckout } from "./use-bulk-payment-checkout";
+
+type MembersStatus = "idle" | "loading" | "ready" | "error";
 
 export function BulkPaymentForm({
   assemblies,
@@ -32,7 +38,156 @@ export function BulkPaymentForm({
       ? initialAssemblyId
       : "",
   );
+  const [members, setMembers] = useState<BulkPaymentMember[]>([]);
+  const [membersStatus, setMembersStatus] = useState<MembersStatus>("idle");
+  const [membersError, setMembersError] = useState<string | null>(null);
+  const [membersReloadKey, setMembersReloadKey] = useState(0);
+  const [selectedMemberIds, setSelectedMemberIds] = useState<Set<string>>(
+    new Set(),
+  );
+  const [searchQuery, setSearchQuery] = useState("");
+  const [email, setEmail] = useState("");
   const selected = assemblies.find((assembly) => assembly.id === selectedId);
+
+  useEffect(() => {
+    setMembers([]);
+    setMembersError(null);
+    if (!selectedId) {
+      setMembersStatus("idle");
+      return;
+    }
+
+    let cancelled = false;
+    setMembersStatus("loading");
+    getBulkPaymentMembers(selectedId)
+      .then((result) => {
+        if (cancelled) return;
+        if (!result.ok) {
+          setMembersStatus("error");
+          setMembersError(result.error);
+          return;
+        }
+        setMembers(result.members);
+        setMembersStatus("ready");
+      })
+      .catch(() => {
+        if (cancelled) return;
+        setMembersStatus("error");
+        setMembersError(
+          "Could not load registrants for this assembly. Please try again.",
+        );
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [selectedId, membersReloadKey]);
+
+  useEffect(() => {
+    setSelectedMemberIds(new Set());
+    setSearchQuery("");
+  }, [selectedId]);
+
+  const normalizedQuery = searchQuery.trim().toLowerCase();
+  const visibleMembers = useMemo(
+    () =>
+      normalizedQuery
+        ? members.filter((member) =>
+            member.fullName.toLowerCase().includes(normalizedQuery),
+          )
+        : members,
+    [members, normalizedQuery],
+  );
+  const selectedMembers = useMemo(
+    () => members.filter((member) => selectedMemberIds.has(member.id)),
+    [members, selectedMemberIds],
+  );
+  const selectedCount = selectedMembers.length;
+  const selectedStudentCount = selectedMembers.filter(
+    (member) => member.categorySlug === "student",
+  ).length;
+  const selectedNonStudentCount = selectedCount - selectedStudentCount;
+  const selectedStudentAmount = selectedStudentCount * rates.student;
+  const selectedNonStudentAmount = selectedNonStudentCount * rates.nonStudent;
+  const amountDue = selectedStudentAmount + selectedNonStudentAmount;
+  const allVisibleSelected =
+    visibleMembers.length > 0 &&
+    visibleMembers.every((member) => selectedMemberIds.has(member.id));
+
+  const {
+    checkoutStatus,
+    isStartingPayment,
+    isPaymentLocked,
+    paymentError,
+    paymentNotice,
+    startPayment,
+    resetPayment,
+    clearPaymentMessages,
+  } = useBulkPaymentCheckout({
+    assemblyId: selectedId,
+    registrationIds: selectedMembers.map((member) => member.id),
+    email,
+    onConfirmed: () => {
+      setSelectedMemberIds(new Set());
+      setMembersReloadKey((key) => key + 1);
+    },
+  });
+
+  function resetSelectionFeedback() {
+    if (checkoutStatus === "confirmed") resetPayment();
+    else clearPaymentMessages();
+  }
+
+  function handleAssemblyChange(
+    assembly: AssemblyBulkPaymentSummary | null,
+  ) {
+    if (isPaymentLocked) return;
+    const nextId = assembly?.id ?? "";
+    if (nextId === selectedId) return;
+    resetPayment();
+    setSelectedId(nextId);
+    setSelectedMemberIds(new Set());
+    setSearchQuery("");
+    setMembers([]);
+    setMembersError(null);
+    setMembersStatus(nextId ? "loading" : "idle");
+  }
+
+  function handleEmailChange(value: string) {
+    setEmail(value);
+    resetSelectionFeedback();
+  }
+
+  function toggleMember(memberId: string, checked: boolean) {
+    if (isPaymentLocked) return;
+    resetSelectionFeedback();
+    setSelectedMemberIds((current) => {
+      const next = new Set(current);
+      if (checked) next.add(memberId);
+      else next.delete(memberId);
+      return next;
+    });
+  }
+
+  function toggleVisibleMembers() {
+    if (isPaymentLocked) return;
+    resetSelectionFeedback();
+    setSelectedMemberIds((current) => {
+      const next = new Set(current);
+      if (allVisibleSelected) {
+        for (const member of visibleMembers) next.delete(member.id);
+      } else {
+        for (const member of visibleMembers) next.add(member.id);
+      }
+      return next;
+    });
+  }
+
+  function clearSelection() {
+    if (isPaymentLocked) return;
+    resetSelectionFeedback();
+    setSelectedMemberIds(new Set());
+  }
 
   if (!assemblies.length) {
     return (
@@ -51,6 +206,9 @@ export function BulkPaymentForm({
     );
   }
 
+  const totalRegistrants =
+    members.length || selected?.totalRegistrations || 0;
+
   return (
     <div className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_20rem]">
       <section className="rounded-2xl border-hairline border-primary-100 bg-white p-6 shadow-xl shadow-zinc-100 sm:p-8">
@@ -63,7 +221,7 @@ export function BulkPaymentForm({
         <Combobox
           items={assemblies}
           value={selected ?? null}
-          onValueChange={(assembly) => setSelectedId(assembly?.id ?? "")}
+          onValueChange={handleAssemblyChange}
           itemToStringLabel={(assembly) => assembly.name}
           itemToStringValue={(assembly) => assembly.id}
           autoHighlight
@@ -73,6 +231,7 @@ export function BulkPaymentForm({
             aria-describedby="bulk-payment-assembly-hint"
             placeholder="Search assemblies..."
             showClear
+            disabled={isPaymentLocked}
             className="w-full"
           />
           <ComboboxContent>
@@ -98,54 +257,49 @@ export function BulkPaymentForm({
         </p>
 
         {selected ? (
-          <div className="mt-7">
-            <div className="flex items-center gap-2 text-secondary-700">
-              <ReceiptText size={18} strokeWidth={1.8} />
-              <h2 className="text-sm font-semibold text-slate-900">
-                Registration breakdown
-              </h2>
+          <>
+            <div className="mt-5">
+              <label
+                htmlFor="bulk-payment-email"
+                className="mb-1.5 block text-xs font-medium text-slate-700"
+              >
+                Receipt email
+              </label>
+              <Input
+                id="bulk-payment-email"
+                type="email"
+                value={email}
+                onChange={(event) =>
+                  handleEmailChange(event.currentTarget.value)
+                }
+                placeholder="you@example.com"
+                autoComplete="email"
+                disabled={isPaymentLocked}
+                className="h-10"
+              />
+              <p className="mt-2 text-xs leading-5 text-slate-500">
+                Paystack sends the payment receipt to this address.
+              </p>
             </div>
 
-            <dl className="mt-4 divide-y divide-slate-100 text-sm">
-              <div className="flex items-start justify-between gap-4 py-3.5">
-                <dt className="text-slate-600">
-                  Student registrations
-                  <span className="block text-[11px] text-slate-400">
-                    {selected.studentRegistrations} ×{" "}
-                    {formatCurrency(rates.student, rates.currency)}
-                  </span>
-                </dt>
-                <dd className="shrink-0 font-semibold tabular-nums text-slate-900">
-                  {formatCurrency(selected.studentAmount, rates.currency)}
-                </dd>
-              </div>
-
-              <div className="flex items-start justify-between gap-4 py-3.5">
-                <dt className="text-slate-600">
-                  Non-student registrations
-                  <span className="block text-[11px] text-slate-400">
-                    {selected.nonStudentRegistrations} ×{" "}
-                    {formatCurrency(rates.nonStudent, rates.currency)}
-                  </span>
-                </dt>
-                <dd className="shrink-0 font-semibold tabular-nums text-slate-900">
-                  {formatCurrency(selected.nonStudentAmount, rates.currency)}
-                </dd>
-              </div>
-
-              <div className="flex items-center justify-between gap-4 py-3.5">
-                <dt className="text-slate-600">Total registrations</dt>
-                <dd className="shrink-0 font-semibold tabular-nums text-slate-900">
-                  {selected.totalRegistrations}
-                </dd>
-              </div>
-            </dl>
-
-            <p className="mt-4 rounded-lg bg-primary-50 px-4 py-3 text-xs leading-5 text-primary-700">
-              The total combines student and non-student rates for all active
-              pending and confirmed registrations under this assembly.
-            </p>
-          </div>
+            <RegistrantPicker
+              status={membersStatus}
+              members={members}
+              visibleMembers={visibleMembers}
+              selectedMemberIds={selectedMemberIds}
+              selectedCount={selectedCount}
+              searchQuery={searchQuery}
+              error={membersError}
+              allVisibleSelected={allVisibleSelected}
+              disabled={isPaymentLocked}
+              rates={rates}
+              onSearchQueryChange={setSearchQuery}
+              onToggleMember={toggleMember}
+              onToggleVisible={toggleVisibleMembers}
+              onClearSelection={clearSelection}
+              onRetry={() => setMembersReloadKey((key) => key + 1)}
+            />
+          </>
         ) : (
           <div className="mt-7 rounded-xl border border-dashed border-primary-100 bg-primary-50/40 px-6 py-10 text-center">
             <Building2
@@ -154,68 +308,32 @@ export function BulkPaymentForm({
               strokeWidth={1.5}
             />
             <p className="mt-3 text-sm font-semibold text-slate-700">
-              Select an assembly to see its amount
+              Select an assembly to see its registrants
             </p>
             <p className="mt-1 text-xs text-slate-500">
-              The total is calculated from its active registrations.
+              Choose the members you want to pay for.
             </p>
           </div>
         )}
       </section>
 
-      <aside
-        className="
-          flex flex-col justify-between rounded-2xl bg-primary-950 p-6 text-white
-          shadow-xl shadow-primary-950/20 sm:p-7
-        "
-      >
-        <div>
-          <p className="text-[10px] font-bold uppercase tracking-[.22em] text-secondary">
-            Amount due
-          </p>
-          <p className="mt-1 font-semibold text-4xl leading-none text-secondary">
-            {selected
-              ? formatCurrency(selected.amountDue, rates.currency)
-              : "—"}
-          </p>
-          <p className="mt-3 text-xs leading-5 text-white/60">
-            {selected
-              ? `${selected.totalRegistrations} active registration${
-                  selected.totalRegistrations === 1 ? "" : "s"
-                } under ${selected.name}.`
-              : "Select an assembly to calculate its total."}
-          </p>
-
-          <div className="mt-6 space-y-2 border-t border-white/10 pt-5 text-xs">
-            <div className="flex justify-between gap-4 text-white/60">
-              <span>Student rate</span>
-              <span className="font-semibold text-white">
-                {formatCurrency(rates.student, rates.currency)}
-              </span>
-            </div>
-            <div className="flex justify-between gap-4 text-white/60">
-              <span>Non-student rate</span>
-              <span className="font-semibold text-white">
-                {formatCurrency(rates.nonStudent, rates.currency)}
-              </span>
-            </div>
-          </div>
-        </div>
-
-        <div>
-          <Button
-            type="button"
-            variant="secondary"
-            size="lg"
-            className="mt-6 w-full"
-          >
-            Proceed to payment
-          </Button>
-          {/* <p className="mt-3 text-center text-[11px] leading-5 text-white/45">
-            Bulk payment processing is coming soon.
-          </p> */}
-        </div>
-      </aside>
+      <PaymentSummary
+        assemblyName={selected?.name ?? null}
+        totalRegistrants={totalRegistrants}
+        selectedCount={selectedCount}
+        selectedStudentCount={selectedStudentCount}
+        selectedNonStudentCount={selectedNonStudentCount}
+        selectedStudentAmount={selectedStudentAmount}
+        selectedNonStudentAmount={selectedNonStudentAmount}
+        amountDue={amountDue}
+        rates={rates}
+        checkoutStatus={checkoutStatus}
+        isStartingPayment={isStartingPayment}
+        canPay={Boolean(email.trim())}
+        paymentError={paymentError}
+        paymentNotice={paymentNotice}
+        onProceed={() => void startPayment()}
+      />
     </div>
   );
 }

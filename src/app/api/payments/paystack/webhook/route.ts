@@ -35,14 +35,18 @@ export async function POST(request: NextRequest) {
       event,
     );
     if (reconciled) {
-      await emailService
-        .sendRegistrationConfirmationEmail(reconciled.registrationId)
-        .catch((error) => {
-          console.error(
-            "Could not send the registration confirmation email.",
-            error,
-          );
-        });
+      await Promise.all(
+        reconciled.registrationIds.map((registrationId) =>
+          emailService
+            .sendRegistrationConfirmationEmail(registrationId)
+            .catch((error) => {
+              console.error(
+                "Could not send the registration confirmation email.",
+                error,
+              );
+            }),
+        ),
+      );
     }
     return NextResponse.json({ received: true });
   } catch {

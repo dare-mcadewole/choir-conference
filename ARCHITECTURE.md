@@ -140,7 +140,8 @@ Admin identity lives in Supabase Auth, not in Postgres — there is no users or 
 - Checkout runs on the frontend through `@paystack/inline-js` (`new PaystackPop().newTransaction(...)`), using a reference and amount prepared server-side in a pending `payments` row. No card data or payment confirmation happens through the frontend callback.
 - Checkout requires the Paystack subaccount from `PAYSTACK_SUBACCOUNT_CODE`. If it is not configured, payment is unavailable and registration fails before a registration row is created.
 - The payment popup callback only triggers status polling against our database. Confirmation comes from the webhook: it verifies the `x-paystack-signature` HMAC-SHA512 against `PAYSTACK_SECRET_KEY`, ignores non-`charge.success` events, checks the payload amount, currency and status against the pending payment, and reconciles inside a transaction.
-- `payment_webhook_events` provides idempotency. On success, the payment is marked `SUCCESSFUL`, the registration becomes `CONFIRMED`, a registration code and ticket token are generated, and a ticket row is inserted.
+- Bulk assembly payments create one payment row with `registration_id = NULL` and link the selected registrations through `payment_registrations`; the webhook confirms every pending linked registration and issues its ticket.
+- `payment_webhook_events` provides idempotency. On success, the payment is marked `SUCCESSFUL`, the registration(s) become `CONFIRMED`, registration codes and ticket tokens are generated, and ticket rows are inserted.
 
 ### Ticketing
 

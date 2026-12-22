@@ -7,7 +7,7 @@ import { BulkPaymentForm } from "./components/bulk-payment-form";
 export const metadata = createMetadata({
   title: "Assembly bulk payment",
   description:
-    "Calculate the total conference payment due for an assembly's registrations.",
+    "Select registrants and calculate the conference payment due for an assembly.",
 });
 
 export default async function BulkPaymentPage({
@@ -42,8 +42,8 @@ export default async function BulkPaymentPage({
             Assembly bulk payment
           </h1>
           <p className="mt-4 max-w-2xl text-slate-600">
-            Select an assembly to see the total amount due for its
-            registrations. Online payment will be enabled soon.
+            Select an assembly, then choose the registrants you want to pay
+            for. The expected amount updates based on your selection.
           </p>
 
           <div className="mt-10">

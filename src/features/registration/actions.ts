@@ -67,6 +67,9 @@ export async function checkRegistrationPayment(payload: unknown) {
         ticket: null,
       };
     }
+    if (!payment.registrationId) {
+      return { ok: false as const, error: "Payment was not found." };
+    }
     const ticket = await registrationService.findRegistrationTicketDetails(
       payment.registrationId,
     );

@@ -156,20 +156,24 @@ export default async function PaymentsPage({
                   <div className="min-w-0">
                     <div className="flex flex-wrap items-center gap-2">
                       <h3 className="truncate text-sm font-semibold text-slate-800">
-                        {payment.fullName}
+                        {payment.fullName ?? "Bulk assembly payment"}
                       </h3>
                       <PaymentStatus status={payment.status} />
                     </div>
                     <p className="mt-1 truncate text-xs text-slate-500">
-                      {payment.email} · {payment.phone}
+                      {payment.registrationId
+                        ? `${payment.email} · ${payment.phone}`
+                        : "Multiple registrants"}
                     </p>
                     <p className="mt-1 break-all font-mono text-[10px] text-slate-400">
                       {payment.reference}
                     </p>
                     <p className="mt-1 text-[11px] text-slate-400">
-                      {payment.registrationCode
-                        ? `Registration ${payment.registrationCode}`
-                        : "Registration pending"}
+                      {payment.registrationId
+                        ? payment.registrationCode
+                          ? `Registration ${payment.registrationCode}`
+                          : "Registration pending"
+                        : "Bulk payment"}
                       {" · "}
                       {payment.provider}
                       {payment.subaccountCode
