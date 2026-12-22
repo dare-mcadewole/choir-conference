@@ -20,7 +20,8 @@ The system deliberately does not invent event dates, venues, speakers or assembl
 - Pricing, family assignment, duplicate checks and confirmation occur server-side.
 - Admin routes use Supabase Auth sessions and require an email in the server-side `ADMIN_EMAILS` allowlist. Family-to-assembly assignment actions verify the session and allowlist again.
 - Never expose a Supabase service-role key to the browser; this integration only uses the public anon key and server-verified user sessions.
-- Paystack webhook processing verifies the HMAC signature and has an idempotent event log.
+- Paystack checkout runs in the browser via `@paystack/inline-js`; webhook processing verifies the HMAC signature, validates the paid amount and currency, and has an idempotent event log.
+- Online payment requires `PAYSTACK_SUBACCOUNT_CODE`; if it is not configured, payment is unavailable.
 - Ticket QR values are opaque verification URLs, never attendee PII.
 
 Complete the remaining admin CRUD routes before production. Admin access fails closed when Supabase configuration or the allowlist is missing.

@@ -12,7 +12,7 @@ All Choirs' Conference 2027 is a Next.js application for conference registration
 | ORM | Drizzle ORM + drizzle-kit migrations (`node-postgres` driver) |
 | Auth | Supabase Auth (cookie sessions via `@supabase/ssr`) |
 | UI | Tailwind CSS + shadcn/ui ("base-nova" style on `@base-ui/react`) |
-| Payments | Paystack REST API (plain `fetch`, no SDK) |
+| Payments | Paystack REST API (plain `fetch`) + `@paystack/inline-js` checkout popup |
 
 There is no separate backend service. Server Components read through feature services; mutations run through Server Actions; a small set of route handlers covers webhooks and machine-readable public endpoints.
 
@@ -133,12 +133,13 @@ Admin identity lives in Supabase Auth, not in Postgres — there is no users or 
 1. `submitRegistration` Server Action validates the payload with Zod.
 2. `createRegistration` (`src/features/registration/service.ts`) checks conference settings, category/level rules, duplicate email/phone (unless `allowDuplicates`), and that the assembly belongs to the active conference.
 3. If `requirePayment` is **false**, the registration is created as `CONFIRMED` with a registration code and ticket token, and a ticket row is issued.
-4. If `requirePayment` is **true**, the registration is created as `PENDING_PAYMENT` and a Paystack checkout URL is returned.
+4. If `requirePayment` is **true**, the registration is created as `PENDING_PAYMENT`, a pending `payments` row with a unique reference is created, and the browser receives the Paystack checkout config.
 
 ### Payments
 
-- Checkout initialization creates a `payments` row with a unique reference and returns Paystack's authorization URL (`callback_url` = `/register?payment=return`).
-- The webhook handler verifies the `x-paystack-signature` HMAC-SHA512 against `PAYSTACK_SECRET_KEY`, ignores non-`charge.success` events, and reconciles inside a transaction.
+- Checkout runs on the frontend through `@paystack/inline-js` (`new PaystackPop().newTransaction(...)`), using a reference and amount prepared server-side in a pending `payments` row. No card data or payment confirmation happens through the frontend callback.
+- Checkout requires the Paystack subaccount from `PAYSTACK_SUBACCOUNT_CODE`. If it is not configured, payment is unavailable and registration fails before a registration row is created.
+- The payment popup callback only triggers status polling against our database. Confirmation comes from the webhook: it verifies the `x-paystack-signature` HMAC-SHA512 against `PAYSTACK_SECRET_KEY`, ignores non-`charge.success` events, checks the payload amount, currency and status against the pending payment, and reconciles inside a transaction.
 - `payment_webhook_events` provides idempotency. On success, the payment is marked `SUCCESSFUL`, the registration becomes `CONFIRMED`, a registration code and ticket token are generated, and a ticket row is inserted.
 
 ### Ticketing
@@ -156,13 +157,15 @@ Admin identity lives in Supabase Auth, not in Postgres — there is no users or 
 | Variable | Used by |
 | --- | --- |
 | `DATABASE_URL` | Drizzle client and migrations |
-| `NEXT_PUBLIC_APP_URL` | Paystack callback URL |
+| `NEXT_PUBLIC_APP_URL` | Email ticket links |
 | `NEXT_PUBLIC_SUPABASE_URL` | Supabase clients and middleware |
 | `NEXT_PUBLIC_SUPABASE_API_KEY` | Supabase clients and middleware (anon key) |
 | `ADMIN_EMAILS` | Admin allowlist (comma-separated) |
-| `PAYSTACK_SECRET_KEY` | Checkout initialization and webhook verification |
+| `PAYSTACK_SECRET_KEY` | Webhook verification |
+| `PAYSTACK_PUBLIC_KEY` | Frontend checkout public key (`NEXT_PUBLIC_PAYSTACK_KEY` is also accepted) |
+| `PAYSTACK_SUBACCOUNT_CODE` | Required subaccount applied to online payments |
 
-Declared in `.env.example` but not yet referenced in code: `RESEND_API_KEY`, `RESEND_FROM_EMAIL`, `PAYMENT_PROVIDER`, `PAYSTACK_PUBLIC_KEY`, `FLUTTERWAVE_SECRET_KEY`, `FLUTTERWAVE_PUBLIC_KEY`.
+Declared in `.env.example` but not yet referenced in code: `PAYMENT_PROVIDER`, `FLUTTERWAVE_SECRET_KEY`, `FLUTTERWAVE_PUBLIC_KEY`.
 
 ## Known gaps
 
