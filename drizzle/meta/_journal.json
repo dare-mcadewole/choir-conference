@@ -78,6 +78,13 @@
       "when": 1797938161770,
       "tag": "0010_flawless_dragon_man",
       "breakpoints": true
+    },
+    {
+      "idx": 11,
+      "version": "7",
+      "when": 1797940336881,
+      "tag": "0011_reflective_lyja",
+      "breakpoints": true
     }
   ]
 }

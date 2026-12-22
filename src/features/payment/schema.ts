@@ -23,9 +23,9 @@ export const payments = pgTable(
   "payments",
   {
     id: id(),
-    registrationId: uuid("registration_id")
-      .notNull()
-      .references(() => registrations.id, { onDelete: "restrict" }),
+    registrationId: uuid("registration_id").references(() => registrations.id, {
+      onDelete: "restrict",
+    }),
     provider: varchar("provider", { length: 50 }).notNull(),
     reference: varchar("reference", { length: 120 }).notNull(),
     amount: numeric("amount", { precision: 12, scale: 2 }).notNull(),
@@ -39,6 +39,27 @@ export const payments = pgTable(
   (table) => [
     uniqueIndex("payment_reference_unique").on(table.reference),
     index("payment_registration_idx").on(table.registrationId),
+  ],
+);
+
+export const paymentRegistrations = pgTable(
+  "payment_registrations",
+  {
+    paymentId: uuid("payment_id")
+      .notNull()
+      .references(() => payments.id, { onDelete: "cascade" }),
+    registrationId: uuid("registration_id")
+      .notNull()
+      .references(() => registrations.id, { onDelete: "restrict" }),
+    ...timestamps,
+  },
+  (table) => [
+    uniqueIndex("payment_registration_unique").on(
+      table.paymentId,
+      table.registrationId,
+    ),
+    index("payment_registration_payment_idx").on(table.paymentId),
+    index("payment_registration_registration_idx").on(table.registrationId),
   ],
 );
 
