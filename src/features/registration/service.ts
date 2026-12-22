@@ -26,7 +26,7 @@ import {
   generateRegistrationCode,
   generateToken,
 } from "@/features/registration/utils";
-import { HistoricalJsonData } from "@/features/ticket/types";
+import type { HistoricalJsonData, TicketDetails } from "@/features/ticket/types";
 
 export async function lookupRegistrant(query: string) {
   const db = getDb();
@@ -440,6 +440,9 @@ export async function createRegistration(input: RegistrationInput) {
       "The selected assembly is not assigned to a family for the active conference.",
     );
   }
+  if (settings.requirePayment) {
+    paymentService.assertPaystackPaymentAvailable();
+  }
 
   const [registration] = await db
     .insert(registrations)
@@ -479,18 +482,21 @@ export async function createRegistration(input: RegistrationInput) {
       .values({ registrationId: registration.id, token: ticketToken });
     await emailService.sendRegistrationConfirmationEmail(registration.id);
   }
-  const checkoutUrl = settings.requirePayment
-    ? await paymentService.initializePaystackCheckout({
-        email: input.email,
+  const checkout = settings.requirePayment
+    ? await paymentService.preparePaystackCheckout({
+        email: normalizedEmail,
         amount: Number(ticketType.price),
         registrationId: registration.id,
+        currency: ticketType.currency,
       })
-    : undefined;
+    : null;
   return {
+    registrationId: registration.id,
     code: registrationCode,
     requiresPayment: settings.requirePayment,
     ticketPrice: ticketType.price,
-    checkoutUrl,
+    currency: ticketType.currency,
+    checkout,
     ticket:
       ticketToken && registrationCode && ticketDetails
         ? {
@@ -506,6 +512,119 @@ export async function createRegistration(input: RegistrationInput) {
             registrationStatus: registration.status,
           }
         : null,
+  };
+}
+
+export async function createPaymentForRegistration(registrationId: string) {
+  const db = getDb();
+  const registration = await db.query.registrations.findFirst({
+    where: eq(registrations.id, registrationId),
+    columns: {
+      id: true,
+      email: true,
+      status: true,
+      assemblyId: true,
+      categoryId: true,
+    },
+  });
+  if (!registration) throw new Error("Registration was not found.");
+  if (registration.status === "CONFIRMED") {
+    throw new Error("This registration is already confirmed.");
+  }
+  if (registration.status !== "PENDING_PAYMENT") {
+    throw new Error("This registration can no longer be paid for.");
+  }
+  const existingPayment =
+    await paymentService.findSuccessfulPaymentForRegistration(
+      registration.id,
+    );
+  if (existingPayment) {
+    throw new Error("This registration has already been paid for.");
+  }
+
+  const category = await db.query.registrationCategories.findFirst({
+    where: eq(registrationCategories.id, registration.categoryId),
+    columns: { slug: true },
+  });
+  const ticketType = await db.query.ticketTypes.findFirst({
+    where: eq(
+      ticketTypes.slug,
+      category?.slug === "student" ? "student" : "non-student",
+    ),
+  });
+  if (!ticketType?.active) {
+    throw new Error("The required ticket type is unavailable.");
+  }
+
+  const checkout = await paymentService.preparePaystackCheckout({
+    email: registration.email,
+    amount: Number(ticketType.price),
+    registrationId: registration.id,
+    currency: ticketType.currency,
+  });
+  return {
+    registrationId: registration.id,
+    ticketPrice: ticketType.price,
+    currency: ticketType.currency,
+    checkout,
+  };
+}
+
+export async function findRegistrationTicketDetails(
+  registrationId: string,
+): Promise<TicketDetails | null> {
+  const db = getDb();
+  const [row] = await db
+    .select({
+      fullName: registrations.fullName,
+      code: registrations.registrationCode,
+      token: registrations.ticketToken,
+      status: registrations.status,
+      assembly: assemblies.name,
+      family: conferenceFamilies.name,
+      familyAlias: conferenceFamilies.alias,
+      categorySlug: registrationCategories.slug,
+    })
+    .from(registrations)
+    .innerJoin(assemblies, eq(registrations.assemblyId, assemblies.id))
+    .leftJoin(
+      registrationCategories,
+      eq(registrations.categoryId, registrationCategories.id),
+    )
+    .leftJoin(
+      conferenceFamilyAssemblies,
+      eq(assemblies.id, conferenceFamilyAssemblies.assemblyId),
+    )
+    .leftJoin(
+      conferenceFamilies,
+      eq(conferenceFamilyAssemblies.familyId, conferenceFamilies.id),
+    )
+    .where(eq(registrations.id, registrationId))
+    .limit(1);
+  if (!row?.code || !row.token) return null;
+
+  const [settings, ticketType] = await Promise.all([
+    db.query.conference.findFirst(),
+    db.query.ticketTypes.findFirst({
+      where: eq(
+        ticketTypes.slug,
+        row.categorySlug === "student" ? "student" : "non-student",
+      ),
+      columns: { price: true },
+    }),
+  ]);
+
+  return {
+    fullName: row.fullName,
+    code: row.code,
+    assembly: row.assembly,
+    family: row.family,
+    familyAlias: row.familyAlias,
+    token: row.token,
+    theme: settings?.theme ?? null,
+    anchorScripture: settings?.anchorScripture ?? null,
+    amount: ticketType?.price ?? null,
+    registrationStatus: row.status,
   };
 }
 

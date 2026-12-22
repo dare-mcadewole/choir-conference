@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import * as emailService from "@/features/email/service";
 import * as paymentService from "@/features/payment/service";
+import type { PaystackWebhookPayload } from "@/features/payment/types";
 
 export async function POST(request: NextRequest) {
   const raw = await request.text();
@@ -11,7 +12,7 @@ export async function POST(request: NextRequest) {
     )
   )
     return new NextResponse("Unauthorized", { status: 401 });
-  let event: { event?: string; data?: { reference?: string; id?: string } };
+  let event: PaystackWebhookPayload;
 
   try {
     event = JSON.parse(raw);

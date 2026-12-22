@@ -13,6 +13,10 @@ import {
 import { getDb } from "@/db";
 import { assemblies } from "@/features/assembly/schema";
 import { payments, webhookEvents } from "@/features/payment/schema";
+import type {
+  PaystackCheckoutConfig,
+  PaystackWebhookPayload,
+} from "@/features/payment/types";
 import {
   registrationCategories,
   registrations,
@@ -31,6 +35,7 @@ export async function findAdminPayments(search?: string) {
       currency: payments.currency,
       status: payments.status,
       verifiedAt: payments.verifiedAt,
+      subaccountCode: payments.subaccountCode,
       createdAt: payments.createdAt,
       fullName: registrations.fullName,
       email: registrations.email,
@@ -152,7 +157,9 @@ export type PaymentProvider = {
     currency: string;
     raw: unknown;
   }>;
-};export const paystack: PaymentProvider = {
+};
+
+export const paystack: PaymentProvider = {
   async verify(reference) {
     const secret = process.env.PAYSTACK_SECRET_KEY;
     if (!secret) throw new Error("PAYSTACK_SECRET_KEY is not configured.");
@@ -172,6 +179,7 @@ export type PaymentProvider = {
     };
   },
 };
+
 export function verifyPaystackSignature(raw: string, signature: string | null) {
   const secret = process.env.PAYSTACK_SECRET_KEY;
   if (!secret || !signature) return false;
@@ -182,55 +190,111 @@ export function verifyPaystackSignature(raw: string, signature: string | null) {
   if (signature.length !== expected.length) return false;
   return crypto.timingSafeEqual(Buffer.from(expected), Buffer.from(signature));
 }
-export async function initializePaystackCheckout({
+
+function paystackPublicKey() {
+  return (
+    process.env.NEXT_PUBLIC_PAYSTACK_KEY?.trim() ||
+    process.env.PAYSTACK_PUBLIC_KEY?.trim() ||
+    ""
+  );
+}
+
+function requirePaystackCheckoutConfig() {
+  const publicKey = paystackPublicKey();
+  if (!publicKey) {
+    throw new Error(
+      "Online payment is not available right now. Please contact the conference team.",
+    );
+  }
+  const subaccountCode = process.env.PAYSTACK_SUBACCOUNT_CODE?.trim();
+  if (!subaccountCode) {
+    throw new Error(
+      "Online payment is not available right now. Please contact the conference team.",
+    );
+  }
+  return { publicKey, subaccountCode };
+}
+
+export function assertPaystackPaymentAvailable() {
+  requirePaystackCheckoutConfig();
+}
+
+export async function preparePaystackCheckout({
   email,
   amount,
   registrationId,
+  currency = "NGN",
 }: {
   email: string;
   amount: number;
   registrationId: string;
-}) {
-  const secret = process.env.PAYSTACK_SECRET_KEY;
-  const baseUrl = process.env.NEXT_PUBLIC_APP_URL;
-  if (!secret || !baseUrl)
+  currency?: string;
+}): Promise<PaystackCheckoutConfig> {
+  if (!Number.isFinite(amount) || amount <= 0) {
     throw new Error(
       "Payment is not configured yet. Please contact the conference team.",
     );
-  const reference = `ACC27-${crypto.randomBytes(12).toString("hex")}`;
-  const response = await fetch(
-    "https://api.paystack.co/transaction/initialize",
-    {
-      method: "POST",
-      headers: {
-        Authorization: `Bearer ${secret}`,
-        "Content-Type": "application/json",
-      },
-      body: JSON.stringify({
-        email,
-        amount: Math.round(amount * 100),
-        currency: "NGN",
-        reference,
-        callback_url: `${baseUrl}/register?payment=return`,
-        metadata: { registrationId },
-      }),
-      cache: "no-store",
-    },
-  );
-  if (!response.ok) throw new Error("Could not initiate secure checkout.");
-  const body = (await response.json()) as {
-    data: { authorization_url: string };
-  };
+  }
+
+  const { publicKey, subaccountCode } = requirePaystackCheckoutConfig();
   const db = getDb();
+  const reference = `ACC27-${crypto.randomBytes(12).toString("hex")}`;
   await db.insert(payments).values({
     registrationId,
     provider: "paystack",
     reference,
     amount: String(amount),
-    currency: "NGN",
+    currency,
+    subaccountCode,
   });
-  return body.data.authorization_url;
+
+  return {
+    publicKey,
+    email,
+    amount: Math.round(amount * 100),
+    currency,
+    reference,
+    subaccountCode,
+    metadata: {
+      custom_fields: [
+        {
+          display_name: "Registration ID",
+          variable_name: "registration_id",
+          value: registrationId,
+        },
+      ],
+    },
+  };
 }
+
+export async function findPaymentByReference(reference: string) {
+  const db = getDb();
+  return db.query.payments.findFirst({
+    where: eq(payments.reference, reference),
+  });
+}
+
+export async function findSuccessfulPaymentForRegistration(
+  registrationId: string,
+) {
+  const db = getDb();
+  return db.query.payments.findFirst({
+    where: and(
+      eq(payments.registrationId, registrationId),
+      eq(payments.status, "SUCCESSFUL"),
+    ),
+    columns: { id: true },
+  });
+}
+
+function eventSubaccountCode(subaccount: PaystackWebhookPayload["data"]) {
+  if (!subaccount?.subaccount) return null;
+  if (typeof subaccount.subaccount === "string") {
+    return subaccount.subaccount;
+  }
+  return subaccount.subaccount.subaccount_code ?? null;
+}
+
 export async function reconcileSuccessfulPayment(
   reference: string,
   eventId: string,
@@ -245,7 +309,12 @@ export async function reconcileSuccessfulPayment(
   });
   if (existing?.processedAt) return null;
 
+  const event = payload as PaystackWebhookPayload;
   return db.transaction(async (tx) => {
+    const eventFilter = and(
+      eq(webhookEvents.provider, "paystack"),
+      eq(webhookEvents.eventId, eventId),
+    );
     await tx
       .insert(webhookEvents)
       .values({ provider: "paystack", eventId, payload })
@@ -254,6 +323,35 @@ export async function reconcileSuccessfulPayment(
       where: eq(payments.reference, reference),
     });
     if (!payment || payment.status === "SUCCESSFUL") return null;
+
+    const eventData = event.data;
+    const expectedAmount = Math.round(Number(payment.amount) * 100);
+    const amountMismatch =
+      typeof eventData?.amount === "number" &&
+      eventData.amount !== expectedAmount;
+    const currencyMismatch =
+      typeof eventData?.currency === "string" &&
+      eventData.currency.toUpperCase() !== payment.currency.toUpperCase();
+    const statusMismatch =
+      typeof eventData?.status === "string" &&
+      eventData.status !== "success";
+
+    if (amountMismatch || currencyMismatch || statusMismatch) {
+      await tx
+        .update(payments)
+        .set({
+          status: "FAILED",
+          providerPayload: payload,
+          updatedAt: new Date(),
+        })
+        .where(eq(payments.id, payment.id));
+      await tx
+        .update(webhookEvents)
+        .set({ processedAt: new Date() })
+        .where(eventFilter);
+      return null;
+    }
+
     const registration = await tx.query.registrations.findFirst({
       where: eq(registrations.id, payment.registrationId),
     });
@@ -266,6 +364,8 @@ export async function reconcileSuccessfulPayment(
         status: "SUCCESSFUL",
         verifiedAt: new Date(),
         providerPayload: payload,
+        subaccountCode:
+          payment.subaccountCode ?? eventSubaccountCode(eventData),
         updatedAt: new Date(),
       })
       .where(eq(payments.id, payment.id));
@@ -285,12 +385,7 @@ export async function reconcileSuccessfulPayment(
     await tx
       .update(webhookEvents)
       .set({ processedAt: new Date() })
-      .where(
-        and(
-          eq(webhookEvents.provider, "paystack"),
-          eq(webhookEvents.eventId, eventId),
-        ),
-      );
+      .where(eventFilter);
 
     return { registrationId: registration.id };
   });

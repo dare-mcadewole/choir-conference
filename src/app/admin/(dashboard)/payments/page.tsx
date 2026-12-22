@@ -172,6 +172,9 @@ export default async function PaymentsPage({
                         : "Registration pending"}
                       {" · "}
                       {payment.provider}
+                      {payment.subaccountCode
+                        ? ` · Subaccount ${payment.subaccountCode}`
+                        : ""}
                     </p>
                   </div>
                 </div>
