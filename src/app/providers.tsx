@@ -6,7 +6,7 @@ import { Toaster } from "@/components/ui/sonner";
 export function Providers({ children }: { children: React.ReactNode }) {
   return (
     <ProgressProvider
-      color="var(--primary)"
+      color="var(--secondary)"
       height="3px"
       options={{ showSpinner: false }}
       shallowRouting
