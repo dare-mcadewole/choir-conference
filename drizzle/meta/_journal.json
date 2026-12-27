@@ -85,6 +85,13 @@
       "when": 1797940336881,
       "tag": "0011_reflective_lyja",
       "breakpoints": true
+    },
+    {
+      "idx": 12,
+      "version": "7",
+      "when": 1798411408850,
+      "tag": "0012_majestic_leopardon",
+      "breakpoints": true
     }
   ]
 }
