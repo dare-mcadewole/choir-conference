@@ -5,7 +5,7 @@ import { createMetadata } from "@/lib/seo";
 import { BulkPaymentForm } from "./components/bulk-payment-form";
 
 export const metadata = createMetadata({
-  title: "Assembly bulk payment",
+  title: "Payment by Assembly",
   description:
     "Select registrants and calculate the conference payment due for an assembly.",
 });
@@ -39,11 +39,11 @@ export default async function BulkPaymentPage({
         <div className="mx-auto mt-12 max-w-5xl">
           <p className="eyebrow">All Choirs&apos; Conference 2027</p>
           <h1 className="mt-4 font-display text-3xl uppercase md:text-5xl">
-            Assembly bulk payment
+            Payment by Assembly
           </h1>
           <p className="mt-4 max-w-2xl text-slate-600">
-            Select an assembly, then choose the registrants you want to pay
-            for. The expected amount updates based on your selection.
+            Select an assembly, then choose the registrants you want to pay for.
+            The expected amount updates based on your selection.
           </p>
 
           <div className="mt-10">
