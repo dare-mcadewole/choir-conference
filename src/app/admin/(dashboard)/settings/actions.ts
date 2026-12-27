@@ -55,6 +55,7 @@ const settingsSchema = z
     registrationOpen: z.boolean(),
     allowDuplicates: z.boolean(),
     requirePayment: z.boolean(),
+    acceptPayments: z.boolean(),
     showCountdownTimer: z.boolean(),
   })
   .superRefine((settings, context) => {
@@ -89,6 +90,7 @@ export async function updateConferenceSettingsAction(
     registrationOpen: formData.get("registrationOpen") === "true",
     allowDuplicates: formData.get("allowDuplicates") === "true",
     requirePayment: formData.get("requirePayment") === "true",
+    acceptPayments: formData.get("acceptPayments") === "true",
     showCountdownTimer: formData.get("showCountdownTimer") === "true",
   });
   if (!parsed.success) {
@@ -126,5 +128,6 @@ export async function updateConferenceSettingsAction(
   revalidatePath("/admin/settings");
   revalidatePath("/admin");
   revalidatePath("/");
+  revalidatePath("/payment");
   return { success: "Conference settings saved." };
 }

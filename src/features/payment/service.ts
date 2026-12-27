@@ -169,7 +169,27 @@ export async function findBulkPaymentSummaries() {
   return { assemblies: summaries, rates };
 }
 
+export class BulkPaymentsUnavailableError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = "BulkPaymentsUnavailableError";
+  }
+}
+
+export async function assertBulkPaymentsAvailable() {
+  const db = getDb();
+  const settings = await db.query.conference.findFirst({
+    columns: { acceptPayments: true },
+  });
+  if (!settings?.acceptPayments) {
+    throw new BulkPaymentsUnavailableError(
+      "Payments are not being accepted right now. Please contact the conference team.",
+    );
+  }
+}
+
 export async function findBulkPaymentMembers(assemblyId: string) {
+  await assertBulkPaymentsAvailable();
   const db = getDb();
   const assembly = await db.query.assemblies.findFirst({
     where: eq(assemblies.id, assemblyId),
@@ -210,6 +230,8 @@ export async function prepareBulkPaystackCheckout({
   registrationIds: string[];
   email: string;
 }): Promise<PaystackCheckoutConfig> {
+  await assertBulkPaymentsAvailable();
+
   const uniqueRegistrationIds = [...new Set(registrationIds)];
   if (!uniqueRegistrationIds.length) {
     throw new Error("Select at least one registrant to pay for.");

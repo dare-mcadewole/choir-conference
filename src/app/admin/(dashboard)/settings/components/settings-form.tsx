@@ -243,6 +243,12 @@ export function SettingsForm({ settings }: { settings: ConferenceSettings }) {
             defaultChecked={settings.requirePayment}
           />
           <SettingToggle
+            name="acceptPayments"
+            title="Accept payments"
+            description="Allow attendees to access the bulk payment flow."
+            defaultChecked={settings.acceptPayments}
+          />
+          <SettingToggle
             name="allowDuplicates"
             title="Allow duplicate attendees"
             description="Permit registrations using an email or phone already on file."

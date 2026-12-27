@@ -18,7 +18,10 @@ export async function getBulkPaymentMembers(payload: unknown) {
       return { ok: false as const, error: "Assembly was not found." };
     }
     return { ok: true as const, members: result.members };
-  } catch {
+  } catch (error) {
+    if (error instanceof paymentService.BulkPaymentsUnavailableError) {
+      return { ok: false as const, error: error.message };
+    }
     return {
       ok: false as const,
       error: "Could not load registrants for this assembly. Please try again.",
