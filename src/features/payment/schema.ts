@@ -18,6 +18,7 @@ export const paymentStatus = pgEnum("payment_status", [
   "FAILED",
   "REFUNDED",
 ]);
+export type PaymentStatus = (typeof paymentStatus.enumValues)[number];
 
 export const payments = pgTable(
   "payments",
