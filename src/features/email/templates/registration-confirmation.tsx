@@ -8,7 +8,22 @@ import {
   Section,
   Text,
 } from "@react-email/components";
+import type { PaymentStatus } from "@/features/payment/schema";
 import { BaseEmail, emailColors } from "./base";
+
+const PAYMENT_STATUS_LABELS: Record<PaymentStatus, string> = {
+  PENDING: "Pending",
+  SUCCESSFUL: "Paid",
+  FAILED: "Failed",
+  REFUNDED: "Refunded",
+};
+
+const PAYMENT_STATUS_COLORS: Record<PaymentStatus, string> = {
+  PENDING: "#B45309",
+  SUCCESSFUL: "#047857",
+  FAILED: "#BE123C",
+  REFUNDED: emailColors.body,
+};
 
 export function RegistrationConfirmationEmail({
   name,
@@ -16,6 +31,7 @@ export function RegistrationConfirmationEmail({
   assembly,
   family,
   familyAlias,
+  paymentStatus,
   ticketUrl,
   whatsappUrl,
 }: {
@@ -24,6 +40,7 @@ export function RegistrationConfirmationEmail({
   assembly: string;
   family: string;
   familyAlias?: string | null;
+  paymentStatus?: PaymentStatus | null;
   ticketUrl: string;
   whatsappUrl?: string;
 }) {
@@ -55,6 +72,21 @@ export function RegistrationConfirmationEmail({
             <Text style={styles.detailValue}>{familyLabel}</Text>
           </Column>
         </Row>
+        {paymentStatus && (
+          <Row>
+            <Column style={styles.paymentColumn}>
+              <Text style={styles.detailLabel}>PAYMENT STATUS</Text>
+              <Text
+                style={{
+                  ...styles.detailValue,
+                  color: PAYMENT_STATUS_COLORS[paymentStatus],
+                }}
+              >
+                {PAYMENT_STATUS_LABELS[paymentStatus]}
+              </Text>
+            </Column>
+          </Row>
+        )}
       </Section>
 
       <Button href={ticketUrl} style={styles.button}>
@@ -131,6 +163,12 @@ const styles = {
   },
   detailColumn: {
     paddingRight: "12px",
+    verticalAlign: "top",
+    width: "50%",
+  },
+  paymentColumn: {
+    paddingRight: "12px",
+    paddingTop: "12px",
     verticalAlign: "top",
     width: "50%",
   },

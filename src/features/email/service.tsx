@@ -1,4 +1,4 @@
-import { and, eq } from "drizzle-orm";
+import { and, desc, eq, or } from "drizzle-orm";
 import { Resend } from "resend";
 import { render } from "@react-email/render";
 import { getDb } from "@/db";
@@ -8,6 +8,7 @@ import {
   conferenceFamilies,
   conferenceFamilyAssemblies,
 } from "@/features/family/schema";
+import { paymentRegistrations, payments } from "@/features/payment/schema";
 import { registrations } from "@/features/registration/schema";
 import { RegistrationConfirmationEmail } from "./templates/registration-confirmation";
 
@@ -86,6 +87,22 @@ export async function sendRegistrationConfirmationEmail(
     });
     if (alreadySent) return true;
 
+    const [payment] = await db
+      .select({ status: payments.status })
+      .from(payments)
+      .leftJoin(
+        paymentRegistrations,
+        eq(paymentRegistrations.paymentId, payments.id),
+      )
+      .where(
+        or(
+          eq(payments.registrationId, registrationId),
+          eq(paymentRegistrations.registrationId, registrationId),
+        ),
+      )
+      .orderBy(desc(payments.createdAt))
+      .limit(1);
+
     const apiKey = process.env.RESEND_API_KEY;
     const from = process.env.RESEND_FROM_EMAIL;
     const appUrl = process.env.NEXT_PUBLIC_APP_URL;
@@ -108,6 +125,7 @@ export async function sendRegistrationConfirmationEmail(
         assembly={registration.assembly}
         family={registration.family ?? "Not assigned"}
         familyAlias={registration.familyAlias}
+        paymentStatus={payment?.status ?? null}
         ticketUrl={ticketUrl}
         whatsappUrl={registration.whatsappUrl ?? undefined}
       />,
