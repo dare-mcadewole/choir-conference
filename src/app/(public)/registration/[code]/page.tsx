@@ -1,11 +1,12 @@
 import Link from "next/link";
 import type { ReactNode } from "react";
-import { ArrowLeft, Check, MessageCircle, Ticket } from "lucide-react";
+import { ArrowLeft, Check, Clock3, MessageCircle, Ticket } from "lucide-react";
 import * as registrationService from "@/features/registration/service";
 import { Logo } from "@/components/logo";
 import { buttonVariants } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import { createMetadata } from "@/lib/seo";
+import { PendingRegistrationPayment } from "./pending-payment";
 
 export const metadata = createMetadata({
   title: "Registration confirmation",
@@ -20,6 +21,7 @@ export default async function ConfirmationPage({
 }) {
   const { code } = await params;
   let registration: {
+    id: string;
     fullName: string;
     status: string;
     registrationCode: string | null;
@@ -71,6 +73,43 @@ export default async function ConfirmationPage({
               Return home
             </Link>
           </div>
+        </div>
+      </main>
+    );
+  }
+
+  if (registration.status !== "CONFIRMED") {
+    return (
+      <main className="grid min-h-screen place-items-center bg-secondary/5 p-5">
+        <div className="w-full max-w-md rounded-2xl border-hairline border-primary-100 bg-white p-8 text-center shadow-xl shadow-zinc-100">
+          <span className="mx-auto grid size-14 place-items-center rounded-full bg-amber-50 text-amber-700">
+            <Clock3 size={26} strokeWidth={1.75} />
+          </span>
+          <p className="eyebrow mt-6">All Choirs&apos; Conference 2027</p>
+          <h1 className="mt-3 font-display text-3xl uppercase">
+            Complete your payment
+          </h1>
+          <p className="mt-3 text-sm leading-6 text-slate-600">
+            {registration.fullName}, your registration is saved but not yet
+            confirmed. Complete payment to receive your ticket.
+          </p>
+          <div className="mt-5 rounded-xl border border-dashed border-primary-200 bg-primary-50/70 px-4 py-3">
+            <p className="text-[10px] font-bold uppercase tracking-[.2em] text-primary-600">
+              Registration code
+            </p>
+            <p className="mt-1 break-all font-mono text-lg font-bold text-primary-950">
+              {registration.registrationCode ?? "—"}
+            </p>
+          </div>
+          <div className="mt-6">
+            <PendingRegistrationPayment registrationId={registration.id} />
+          </div>
+          <Link
+            href="/"
+            className="mt-4 inline-flex text-sm font-semibold text-primary"
+          >
+            Return to conference
+          </Link>
         </div>
       </main>
     );

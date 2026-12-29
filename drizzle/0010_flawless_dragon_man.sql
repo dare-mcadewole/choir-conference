@@ -1,0 +1,1 @@
+ALTER TABLE "payments" ADD COLUMN "subaccount_code" varchar(100);

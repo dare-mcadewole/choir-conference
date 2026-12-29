@@ -51,7 +51,7 @@ export default async function PaymentsPage({
     if (payment.status === "SUCCESSFUL") {
       totals.set(
         payment.currency,
-        (totals.get(payment.currency) ?? 0) + Number(payment.amount),
+        (totals.get(payment.currency) ?? 0) + payment.amountMinor / 100,
       );
     }
     return totals;
@@ -156,29 +156,34 @@ export default async function PaymentsPage({
                   <div className="min-w-0">
                     <div className="flex flex-wrap items-center gap-2">
                       <h3 className="truncate text-sm font-semibold text-slate-800">
-                        {payment.fullName}
+                        {payment.registrants[0]?.fullName ??
+                          "Payment without registrants"}
+                        {payment.registrants.length > 1
+                          ? ` +${payment.registrants.length - 1} more`
+                          : ""}
                       </h3>
                       <PaymentStatus status={payment.status} />
                     </div>
                     <p className="mt-1 truncate text-xs text-slate-500">
-                      {payment.email} · {payment.phone}
+                      {payment.registrants[0]?.email ?? "—"}
                     </p>
                     <p className="mt-1 break-all font-mono text-[10px] text-slate-400">
-                      {payment.reference}
+                      {payment.providerReference ?? "Not initialized"}
                     </p>
                     <p className="mt-1 text-[11px] text-slate-400">
-                      {payment.registrationCode
-                        ? `Registration ${payment.registrationCode}`
-                        : "Registration pending"}
-                      {" · "}
-                      {payment.provider}
+                      {payment.registrants.length === 1
+                        ? payment.registrants[0]?.registrationCode
+                          ? `Registration ${payment.registrants[0].registrationCode}`
+                          : "Registration pending"
+                        : `${payment.registrants.length} registrants`}
+                      {" · CGACPay"}
                     </p>
                   </div>
                 </div>
                 <div className="shrink-0 sm:text-right">
                   <p className="text-sm font-semibold text-slate-900">
                     {payment.currency}{" "}
-                    {Number(payment.amount).toLocaleString("en-NG", {
+                    {(payment.amountMinor / 100).toLocaleString("en-NG", {
                       minimumFractionDigits: 2,
                       maximumFractionDigits: 2,
                     })}
@@ -186,9 +191,9 @@ export default async function PaymentsPage({
                   <p className="mt-1 text-[11px] text-slate-500">
                     Created {dateFormatter.format(payment.createdAt)}
                   </p>
-                  {payment.verifiedAt && (
+                  {payment.paidAt && (
                     <p className="mt-1 text-[11px] text-slate-400">
-                      Verified {dateFormatter.format(payment.verifiedAt)}
+                      Paid {dateFormatter.format(payment.paidAt)}
                     </p>
                   )}
                 </div>

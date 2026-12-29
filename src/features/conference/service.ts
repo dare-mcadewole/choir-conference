@@ -24,6 +24,8 @@ export type ConferenceSettingsUpdate = {
   registrationOpen: boolean;
   allowDuplicates: boolean;
   requirePayment: boolean;
+  acceptPayments: boolean;
+  minBulkPaymentAttendees: number;
   showCountdownTimer: boolean;
 };
 

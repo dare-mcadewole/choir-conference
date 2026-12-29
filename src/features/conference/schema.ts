@@ -1,5 +1,6 @@
 import {
   boolean,
+  integer,
   pgTable,
   text,
   timestamp,
@@ -29,6 +30,10 @@ export const conference = pgTable("conference", {
     .default(true),
   allowDuplicates: boolean("allow_duplicates").notNull().default(false),
   requirePayment: boolean("require_payment").notNull().default(false),
+  acceptPayments: boolean("accept_payments").notNull().default(true),
+  minBulkPaymentAttendees: integer("min_bulk_payment_attendees")
+    .notNull()
+    .default(1),
   opensAt: timestamp("opens_at", { withTimezone: true }),
   closesAt: timestamp("closes_at", { withTimezone: true }),
   isActive: boolean("is_active").default(true),

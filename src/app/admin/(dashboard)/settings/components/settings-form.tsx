@@ -243,12 +243,38 @@ export function SettingsForm({ settings }: { settings: ConferenceSettings }) {
             defaultChecked={settings.requirePayment}
           />
           <SettingToggle
+            name="acceptPayments"
+            title="Accept payments"
+            description="Allow attendees to access the bulk payment flow."
+            defaultChecked={settings.acceptPayments}
+          />
+          <SettingToggle
             name="allowDuplicates"
             title="Allow duplicate attendees"
             description="Permit registrations using an email or phone already on file."
             defaultChecked={settings.allowDuplicates}
           />
         </div>
+        <label className="mt-4 block max-w-xs">
+          <span className="mb-1.5 block text-xs font-medium text-slate-700">
+            Minimum attendees per bulk payment
+          </span>
+          <Input
+            name="minBulkPaymentAttendees"
+            type="number"
+            min={1}
+            max={1000}
+            step={1}
+            required
+            defaultValue={settings.minBulkPaymentAttendees}
+            disabled={pending}
+            className={inputClassName}
+          />
+          <span className="mt-1.5 block text-xs leading-5 text-slate-500">
+            The number of registrants that must be selected before a bulk
+            payment can be started.
+          </span>
+        </label>
       </section>
 
       <div className="flex flex-col-reverse items-start justify-between gap-3 sm:flex-row sm:items-center">
