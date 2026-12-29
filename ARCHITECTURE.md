@@ -30,6 +30,7 @@ There is no separate backend service. Server Components read through feature ser
 | `/admin`, `/admin/{registrations,assemblies,families,speakers,settings,payments,tickets}` | Admin | Protected dashboard |
 | `/api/registration/lookup` | API | Registrant lookup by email/phone (rate-limited) |
 | `/api/payments/callback` | API | CGACPay return; verifies payment and redirects to its result |
+| `/api/payments/webhook` | API | Signed CGACPay payment events; verifies and reconciles the payment |
 | `/api/tickets/verify/[token]` | API | Opaque ticket verification endpoint |
 
 All app code lives under `src/` with the `@/*` path alias mapping to `src/*`.
@@ -142,7 +143,8 @@ Admin identity lives in Supabase Auth, not in Postgres — there is no users or 
 - Starting payment locks the selected registrations and reuses any pending payment covering the same selection. Verification happens outside that lock. A new attempt is created only when no pending payment covers the selection.
 - The server initializes hosted checkout through `@mycgac/pay`, using the payment ID as the idempotency key and callback identifier. The browser follows the returned authorization URL.
 - CGACPay returns through `/api/payments/callback`. The server verifies the stored provider reference, checks the reference, amount, currency and external entity, and reconciles the payment in a transaction. A pending payment can also be checked explicitly from its result page.
-- Repeating verification cannot confirm twice. A successful payment updates only registrations still awaiting payment, issues their tickets, and sends confirmation email once after commit. Success is terminal.
+- CGACPay sends `payment.success` and `payment.failed` events to `/api/payments/webhook`. The route checks the timestamp and HMAC-SHA256 signature over `timestamp.rawBody`, then verifies the referenced local payment with CGACPay before reconciling it. The signed payload is a trigger, not proof of payment.
+- Repeating verification, callbacks or webhook deliveries cannot confirm twice. A successful payment updates only registrations still awaiting payment, issues their tickets, and sends confirmation email once after commit. Success is terminal.
 
 ### Ticketing
 
@@ -164,6 +166,7 @@ Admin identity lives in Supabase Auth, not in Postgres — there is no users or 
 | `NEXT_PUBLIC_SUPABASE_API_KEY` | Supabase clients and middleware (anon key) |
 | `ADMIN_EMAILS` | Admin allowlist (comma-separated) |
 | `CGACPAY_API_KEY` | Server-side CGACPay client authentication |
+| `CGACPAY_WEBHOOK_SECRET` | Verifies signed CGACPay webhook deliveries |
 | `CGACPAY_DESTINATION` | CGACPay destination used for conference payments |
 | `CGACPAY_BASE_URL` | Optional CGACPay API origin override |
 
@@ -173,4 +176,4 @@ Admin identity lives in Supabase Auth, not in Postgres — there is no users or 
 - `@tanstack/react-query`, `recharts`, and `@neondatabase/serverless` are dependencies with no imports in `src/`; the app uses `pg` + `drizzle-orm/node-postgres`.
 - The registration lookup rate limiter is an in-memory `Map`, so it is per-instance and resets on deploy.
 - No test framework is configured.
-- Payment confirmation depends on a verified return or an explicit check; there is no background reconciliation worker or webhook consumer.
+- Payment confirmation depends on a verified return, a signed webhook delivery or an explicit check; there is no background reconciliation worker.

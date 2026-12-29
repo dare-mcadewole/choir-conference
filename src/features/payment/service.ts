@@ -490,6 +490,15 @@ export async function verifyPayment(paymentId: string) {
   return { status };
 }
 
+export async function findPaymentIdByProviderReference(reference: string) {
+  const db = getDb();
+  const payment = await db.query.payments.findFirst({
+    where: eq(payments.providerReference, reference),
+    columns: { id: true },
+  });
+  return payment?.id ?? null;
+}
+
 export async function findPaymentResult(paymentId: string) {
   const db = getDb();
   const payment = await db.query.payments.findFirst({

@@ -21,8 +21,9 @@ The system deliberately does not invent event dates, venues, speakers or assembl
 - Admin routes use Supabase Auth sessions and require an email in the server-side `ADMIN_EMAILS` allowlist. Family-to-assembly assignment actions verify the session and allowlist again.
 - Never expose a Supabase service-role key to the browser; this integration only uses the public anon key and server-verified user sessions.
 - Checkout is hosted by CGACPay and initialized from the server through `@mycgac/pay`. The browser only follows the authorization URL returned by our server.
-- Payment confirmation requires server-side verification. The callback and explicit status checks compare the verified reference, amount, currency and local payment, then confirm registrations once in a transaction.
-- Online payment requires `CGACPAY_API_KEY`, `CGACPAY_DESTINATION`, and an allowlisted `/api/payments/callback` URL for the configured application origin.
+- Payment confirmation requires server-side verification. The callback, signed webhook and explicit status checks compare the verified reference, amount, currency and local payment, then confirm registrations once in a transaction.
+- The CGACPay webhook verifies its timestamp and HMAC-SHA256 signature before using the event. The event triggers verification with CGACPay; its payload never directly confirms a payment.
+- Online payment requires `CGACPAY_API_KEY`, `CGACPAY_WEBHOOK_SECRET`, `CGACPAY_DESTINATION`, and the `/api/payments/callback` and `/api/payments/webhook` URLs registered for the configured application origin.
 - Ticket QR values are opaque verification URLs, never attendee PII.
 
 Complete the remaining admin CRUD routes before production. Admin access fails closed when Supabase configuration or the allowlist is missing.
