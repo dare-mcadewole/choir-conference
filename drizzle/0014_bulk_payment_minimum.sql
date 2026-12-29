@@ -1,0 +1,1 @@
+ALTER TABLE "conference" ADD COLUMN "min_bulk_payment_attendees" integer DEFAULT 1 NOT NULL;

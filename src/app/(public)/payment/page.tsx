@@ -102,6 +102,7 @@ export default async function BulkPaymentPage({
               assemblies={data.assemblies}
               rates={data.rates}
               initialAssemblyId={assembly}
+              minimumAttendees={settings?.minBulkPaymentAttendees ?? 1}
             />
           </div>
         </div>

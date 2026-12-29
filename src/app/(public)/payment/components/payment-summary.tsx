@@ -14,6 +14,7 @@ type Props = {
   selectedNonStudentAmount: number;
   amountDue: number;
   rates: BulkPaymentRates;
+  minimumAttendees: number;
   isStartingPayment: boolean;
   canPay: boolean;
   paymentError: string | null;
@@ -30,13 +31,19 @@ export function PaymentSummary({
   selectedNonStudentAmount,
   amountDue,
   rates,
+  minimumAttendees,
   isStartingPayment,
   canPay,
   paymentError,
   onProceed,
 }: Props) {
+  const belowMinimum = selectedCount > 0 && selectedCount < minimumAttendees;
   const buttonDisabled =
-    !assemblyName || isStartingPayment || selectedCount === 0 || !canPay;
+    !assemblyName ||
+    isStartingPayment ||
+    selectedCount === 0 ||
+    belowMinimum ||
+    !canPay;
 
   return (
     <aside
@@ -97,6 +104,12 @@ export function PaymentSummary({
         >
           Continue to payment
         </Button>
+        {belowMinimum && (
+          <p role="status" className="mt-3 text-xs leading-5 text-white/65">
+            Select at least {minimumAttendees} registrant
+            {minimumAttendees === 1 ? "" : "s"} to continue.
+          </p>
+        )}
         {paymentError && (
           <p role="alert" className="mt-3 text-xs leading-5 text-rose-200">
             {paymentError}

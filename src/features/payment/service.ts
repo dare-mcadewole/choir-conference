@@ -479,6 +479,17 @@ export async function startBulkPayment({
   registrationIds: string[];
   email: string;
 }) {
+  await assertPaymentsAvailable();
+  const db = getDb();
+  const settings = await db.query.conference.findFirst({
+    columns: { minBulkPaymentAttendees: true },
+  });
+  const minimum = Math.max(1, settings?.minBulkPaymentAttendees ?? 1);
+  if (new Set(registrationIds).size < minimum) {
+    throw new Error(
+      `Select at least ${minimum} registrant${minimum === 1 ? "" : "s"} for a bulk payment.`,
+    );
+  }
   return startPayment({ assemblyId, registrationIds, email });
 }
 

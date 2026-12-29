@@ -30,10 +30,12 @@ export function BulkPaymentForm({
   assemblies,
   rates,
   initialAssemblyId,
+  minimumAttendees,
 }: {
   assemblies: AssemblyBulkPaymentSummary[];
   rates: BulkPaymentRates;
   initialAssemblyId?: string;
+  minimumAttendees: number;
 }) {
   const [selectedId, setSelectedId] = useState(
     initialAssemblyId &&
@@ -124,6 +126,12 @@ export function BulkPaymentForm({
   async function startPayment() {
     if (isStartingPayment) return;
     if (!selectedId || !selectedMembers.length) return;
+    if (selectedMembers.length < minimumAttendees) {
+      setPaymentError(
+        `Select at least ${minimumAttendees} registrant${minimumAttendees === 1 ? "" : "s"} for a bulk payment.`,
+      );
+      return;
+    }
     if (!EMAIL_PATTERN.test(email.trim())) {
       setPaymentError("Enter a valid email address for your receipt.");
       return;
@@ -346,6 +354,7 @@ export function BulkPaymentForm({
         selectedNonStudentAmount={selectedNonStudentAmount}
         amountDue={amountDue}
         rates={rates}
+        minimumAttendees={minimumAttendees}
         isStartingPayment={isStartingPayment}
         canPay={Boolean(email.trim())}
         paymentError={paymentError}

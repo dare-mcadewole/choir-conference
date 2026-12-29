@@ -56,6 +56,11 @@ const settingsSchema = z
     allowDuplicates: z.boolean(),
     requirePayment: z.boolean(),
     acceptPayments: z.boolean(),
+    minBulkPaymentAttendees: z.coerce
+      .number()
+      .int("Enter a whole number of attendees.")
+      .min(1, "The minimum must be at least 1.")
+      .max(1000, "The minimum cannot exceed 1,000."),
     showCountdownTimer: z.boolean(),
   })
   .superRefine((settings, context) => {
@@ -91,6 +96,7 @@ export async function updateConferenceSettingsAction(
     allowDuplicates: formData.get("allowDuplicates") === "true",
     requirePayment: formData.get("requirePayment") === "true",
     acceptPayments: formData.get("acceptPayments") === "true",
+    minBulkPaymentAttendees: formData.get("minBulkPaymentAttendees"),
     showCountdownTimer: formData.get("showCountdownTimer") === "true",
   });
   if (!parsed.success) {

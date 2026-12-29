@@ -99,6 +99,13 @@
       "when": 1798567187506,
       "tag": "0013_cgacpay_payments",
       "breakpoints": true
+    },
+    {
+      "idx": 14,
+      "version": "7",
+      "when": 1798575766519,
+      "tag": "0014_bulk_payment_minimum",
+      "breakpoints": true
     }
   ]
 }
