@@ -34,57 +34,13 @@ export async function retryRegistrationPayment(payload: unknown) {
   }
 
   try {
-    const result = await registrationService.createPaymentForRegistration(
-      parsed.data,
-    );
-    return { ok: true as const, ...result };
+    const result = await paymentService.startRegistrationPayment(parsed.data);
+    return { ok: true as const, result };
   } catch (error) {
     return {
       ok: false as const,
       error:
-        error instanceof Error
-          ? error.message
-          : "Payment could not be started.",
-    };
-  }
-}
-
-export async function checkRegistrationPayment(payload: unknown) {
-  const parsed = z.string().trim().min(1).max(120).safeParse(payload);
-  if (!parsed.success) {
-    return { ok: false as const, error: "Payment was not found." };
-  }
-
-  try {
-    const payment = await paymentService.findPaymentByReference(parsed.data);
-    if (!payment) {
-      return { ok: false as const, error: "Payment was not found." };
-    }
-    if (payment.status !== "SUCCESSFUL") {
-      return {
-        ok: true as const,
-        status: payment.status,
-        ticket: null,
-      };
-    }
-    if (!payment.registrationId) {
-      return { ok: false as const, error: "Payment was not found." };
-    }
-    const ticket = await registrationService.findRegistrationTicketDetails(
-      payment.registrationId,
-    );
-    return {
-      ok: true as const,
-      status: payment.status,
-      ticket,
-    };
-  } catch (error) {
-    return {
-      ok: false as const,
-      error:
-        error instanceof Error
-          ? error.message
-          : "Payment status could not be checked.",
+        error instanceof Error ? error.message : "Payment could not be started.",
     };
   }
 }

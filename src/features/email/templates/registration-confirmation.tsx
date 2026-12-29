@@ -15,14 +15,12 @@ const PAYMENT_STATUS_LABELS: Record<PaymentStatus, string> = {
   PENDING: "Pending",
   SUCCESSFUL: "Paid",
   FAILED: "Failed",
-  REFUNDED: "Refunded",
 };
 
 const PAYMENT_STATUS_COLORS: Record<PaymentStatus, string> = {
   PENDING: "#B45309",
   SUCCESSFUL: "#047857",
   FAILED: "#BE123C",
-  REFUNDED: emailColors.body,
 };
 
 export function RegistrationConfirmationEmail({

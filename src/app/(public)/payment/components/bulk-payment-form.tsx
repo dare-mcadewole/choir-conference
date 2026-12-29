@@ -11,7 +11,10 @@ import {
   ComboboxList,
 } from "@/components/ui/combobox";
 import { Input } from "@/components/ui/input";
-import { getBulkPaymentMembers } from "@/features/payment/actions";
+import {
+  getBulkPaymentMembers,
+  startBulkPaymentCheckout,
+} from "@/features/payment/actions";
 import type {
   AssemblyBulkPaymentSummary,
   BulkPaymentMember,
@@ -19,9 +22,9 @@ import type {
 } from "@/features/payment/service";
 import { PaymentSummary } from "./payment-summary";
 import { RegistrantPicker } from "./registrant-picker";
-import { useBulkPaymentCheckout } from "./use-bulk-payment-checkout";
 
 type MembersStatus = "idle" | "loading" | "ready" | "error";
+const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 export function BulkPaymentForm({
   assemblies,
@@ -114,28 +117,44 @@ export function BulkPaymentForm({
     visibleMembers.length > 0 &&
     visibleMembers.every((member) => selectedMemberIds.has(member.id));
 
-  const {
-    checkoutStatus,
-    isStartingPayment,
-    isPaymentLocked,
-    paymentError,
-    paymentNotice,
-    startPayment,
-    resetPayment,
-    clearPaymentMessages,
-  } = useBulkPaymentCheckout({
-    assemblyId: selectedId,
-    registrationIds: selectedMembers.map((member) => member.id),
-    email,
-    onConfirmed: () => {
-      setSelectedMemberIds(new Set());
-      setMembersReloadKey((key) => key + 1);
-    },
-  });
+  const [isStartingPayment, setIsStartingPayment] = useState(false);
+  const [paymentError, setPaymentError] = useState<string | null>(null);
+  const isPaymentLocked = isStartingPayment;
 
-  function resetSelectionFeedback() {
-    if (checkoutStatus === "confirmed") resetPayment();
-    else clearPaymentMessages();
+  async function startPayment() {
+    if (isStartingPayment) return;
+    if (!selectedId || !selectedMembers.length) return;
+    if (!EMAIL_PATTERN.test(email.trim())) {
+      setPaymentError("Enter a valid email address for your receipt.");
+      return;
+    }
+
+    setPaymentError(null);
+    setIsStartingPayment(true);
+    try {
+      const response = await startBulkPaymentCheckout({
+        assemblyId: selectedId,
+        registrationIds: selectedMembers.map((member) => member.id),
+        email: email.trim(),
+      });
+      if (!response.ok) {
+        setPaymentError(response.error);
+        setIsStartingPayment(false);
+        return;
+      }
+      if (response.result.kind === "redirect") {
+        window.location.assign(response.result.authorizationUrl);
+        return;
+      }
+      window.location.assign(`/payment/result/${response.result.paymentId}`);
+    } catch {
+      setPaymentError("Payment could not be started. Please try again.");
+      setIsStartingPayment(false);
+    }
+  }
+
+  function clearPaymentFeedback() {
+    setPaymentError(null);
   }
 
   function handleAssemblyChange(
@@ -144,7 +163,7 @@ export function BulkPaymentForm({
     if (isPaymentLocked) return;
     const nextId = assembly?.id ?? "";
     if (nextId === selectedId) return;
-    resetPayment();
+    clearPaymentFeedback();
     setSelectedId(nextId);
     setSelectedMemberIds(new Set());
     setSearchQuery("");
@@ -155,12 +174,12 @@ export function BulkPaymentForm({
 
   function handleEmailChange(value: string) {
     setEmail(value);
-    resetSelectionFeedback();
+    clearPaymentFeedback();
   }
 
   function toggleMember(memberId: string, checked: boolean) {
     if (isPaymentLocked) return;
-    resetSelectionFeedback();
+    clearPaymentFeedback();
     setSelectedMemberIds((current) => {
       const next = new Set(current);
       if (checked) next.add(memberId);
@@ -171,7 +190,7 @@ export function BulkPaymentForm({
 
   function toggleVisibleMembers() {
     if (isPaymentLocked) return;
-    resetSelectionFeedback();
+    clearPaymentFeedback();
     setSelectedMemberIds((current) => {
       const next = new Set(current);
       if (allVisibleSelected) {
@@ -185,7 +204,7 @@ export function BulkPaymentForm({
 
   function clearSelection() {
     if (isPaymentLocked) return;
-    resetSelectionFeedback();
+    clearPaymentFeedback();
     setSelectedMemberIds(new Set());
   }
 
@@ -278,7 +297,7 @@ export function BulkPaymentForm({
                 className="h-10"
               />
               <p className="mt-2 text-xs leading-5 text-slate-500">
-                Paystack sends the payment receipt to this address.
+                The payment receipt is sent to this address.
               </p>
             </div>
 
@@ -327,11 +346,9 @@ export function BulkPaymentForm({
         selectedNonStudentAmount={selectedNonStudentAmount}
         amountDue={amountDue}
         rates={rates}
-        checkoutStatus={checkoutStatus}
         isStartingPayment={isStartingPayment}
         canPay={Boolean(email.trim())}
         paymentError={paymentError}
-        paymentNotice={paymentNotice}
         onProceed={() => void startPayment()}
       />
     </div>

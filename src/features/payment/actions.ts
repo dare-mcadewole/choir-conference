@@ -19,12 +19,13 @@ export async function getBulkPaymentMembers(payload: unknown) {
     }
     return { ok: true as const, members: result.members };
   } catch (error) {
-    if (error instanceof paymentService.BulkPaymentsUnavailableError) {
-      return { ok: false as const, error: error.message };
-    }
     return {
       ok: false as const,
-      error: "Could not load registrants for this assembly. Please try again.",
+      error:
+        error instanceof paymentService.PaymentsUnavailableError ||
+        error instanceof Error
+          ? error.message
+          : "Could not load registrants for this assembly. Please try again.",
     };
   }
 }
@@ -48,37 +49,33 @@ export async function startBulkPaymentCheckout(payload: unknown) {
   }
 
   try {
-    const checkout = await paymentService.prepareBulkPaystackCheckout(
-      parsed.data,
-    );
-    return { ok: true as const, checkout };
+    const result = await paymentService.startBulkPayment(parsed.data);
+    return { ok: true as const, result };
+  } catch (error) {
+    return {
+      ok: false as const,
+      error:
+        error instanceof Error ? error.message : "Payment could not be started.",
+    };
+  }
+}
+
+export async function checkPaymentStatus(payload: unknown) {
+  const parsed = z.uuid().safeParse(payload);
+  if (!parsed.success) {
+    return { ok: false as const, error: "Payment was not found." };
+  }
+
+  try {
+    const result = await paymentService.verifyPayment(parsed.data);
+    return { ok: true as const, status: result.status };
   } catch (error) {
     return {
       ok: false as const,
       error:
         error instanceof Error
           ? error.message
-          : "Payment could not be started.",
-    };
-  }
-}
-
-export async function checkBulkPaymentStatus(payload: unknown) {
-  const parsed = z.string().trim().min(1).max(120).safeParse(payload);
-  if (!parsed.success) {
-    return { ok: false as const, error: "Payment was not found." };
-  }
-
-  try {
-    const payment = await paymentService.findPaymentByReference(parsed.data);
-    if (!payment) {
-      return { ok: false as const, error: "Payment was not found." };
-    }
-    return { ok: true as const, status: payment.status };
-  } catch {
-    return {
-      ok: false as const,
-      error: "Payment status could not be checked.",
+          : "Payment status could not be checked.",
     };
   }
 }

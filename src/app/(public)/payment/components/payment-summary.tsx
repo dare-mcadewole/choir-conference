@@ -4,12 +4,6 @@ import { Button } from "@/components/ui/button";
 import type { BulkPaymentRates } from "@/features/payment/service";
 import { formatCurrency } from "@/lib/utils";
 
-export type BulkCheckoutStatus =
-  | "idle"
-  | "confirming"
-  | "confirmed"
-  | "delayed";
-
 type Props = {
   assemblyName: string | null;
   totalRegistrants: number;
@@ -20,11 +14,9 @@ type Props = {
   selectedNonStudentAmount: number;
   amountDue: number;
   rates: BulkPaymentRates;
-  checkoutStatus: BulkCheckoutStatus;
   isStartingPayment: boolean;
   canPay: boolean;
   paymentError: string | null;
-  paymentNotice: string | null;
   onProceed: () => void;
 };
 
@@ -38,22 +30,13 @@ export function PaymentSummary({
   selectedNonStudentAmount,
   amountDue,
   rates,
-  checkoutStatus,
   isStartingPayment,
   canPay,
   paymentError,
-  paymentNotice,
   onProceed,
 }: Props) {
-  const isDelayed = checkoutStatus === "delayed";
-  const isConfirming = checkoutStatus === "confirming";
-  const isConfirmed = checkoutStatus === "confirmed";
-  const loading = isStartingPayment || isConfirming;
   const buttonDisabled =
-    !assemblyName ||
-    loading ||
-    isConfirmed ||
-    (!isDelayed && (selectedCount === 0 || !canPay));
+    !assemblyName || isStartingPayment || selectedCount === 0 || !canPay;
 
   return (
     <aside
@@ -108,31 +91,15 @@ export function PaymentSummary({
           size="lg"
           className="mt-6 w-full"
           disabled={buttonDisabled}
-          loading={loading}
-          loadingText={
-            isConfirming ? "Confirming payment..." : "Opening checkout..."
-          }
+          loading={isStartingPayment}
+          loadingText="Opening checkout..."
           onClick={onProceed}
         >
-          {isDelayed
-            ? "Check payment status"
-            : isConfirmed
-              ? "Payment confirmed"
-              : "Proceed to payment"}
+          Continue to payment
         </Button>
         {paymentError && (
           <p role="alert" className="mt-3 text-xs leading-5 text-rose-200">
             {paymentError}
-          </p>
-        )}
-        {paymentNotice && (
-          <p
-            role="status"
-            className={`mt-3 text-xs leading-5 ${
-              isConfirmed ? "text-secondary" : "text-white/65"
-            }`}
-          >
-            {paymentNotice}
           </p>
         )}
       </div>

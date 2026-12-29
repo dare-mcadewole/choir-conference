@@ -405,9 +405,7 @@ export async function createRegistration(input: RegistrationInput) {
     throw new Error("The required ticket type is unavailable.");
 
   const confirmed = !settings.requirePayment;
-  const registrationCode = confirmed
-    ? generateRegistrationCode(input.fullName)
-    : null;
+  const registrationCode = generateRegistrationCode(input.fullName);
   const ticketToken = confirmed ? generateToken() : null;
   const [ticketDetails] = await db
     .select({
@@ -441,7 +439,7 @@ export async function createRegistration(input: RegistrationInput) {
     );
   }
   if (settings.requirePayment) {
-    paymentService.assertPaystackPaymentAvailable();
+    await paymentService.assertPaymentsAvailable();
   }
 
   const [registration] = await db
@@ -482,21 +480,12 @@ export async function createRegistration(input: RegistrationInput) {
       .values({ registrationId: registration.id, token: ticketToken });
     await emailService.sendRegistrationConfirmationEmail(registration.id);
   }
-  const checkout = settings.requirePayment
-    ? await paymentService.preparePaystackCheckout({
-        email: normalizedEmail,
-        amount: Number(ticketType.price),
-        registrationId: registration.id,
-        currency: ticketType.currency,
-      })
-    : null;
   return {
     registrationId: registration.id,
     code: registrationCode,
     requiresPayment: settings.requirePayment,
     ticketPrice: ticketType.price,
     currency: ticketType.currency,
-    checkout,
     ticket:
       ticketToken && registrationCode && ticketDetails
         ? {
@@ -512,61 +501,6 @@ export async function createRegistration(input: RegistrationInput) {
             registrationStatus: registration.status,
           }
         : null,
-  };
-}
-
-export async function createPaymentForRegistration(registrationId: string) {
-  const db = getDb();
-  const registration = await db.query.registrations.findFirst({
-    where: eq(registrations.id, registrationId),
-    columns: {
-      id: true,
-      email: true,
-      status: true,
-      assemblyId: true,
-      categoryId: true,
-    },
-  });
-  if (!registration) throw new Error("Registration was not found.");
-  if (registration.status === "CONFIRMED") {
-    throw new Error("This registration is already confirmed.");
-  }
-  if (registration.status !== "PENDING_PAYMENT") {
-    throw new Error("This registration can no longer be paid for.");
-  }
-  const existingPayment =
-    await paymentService.findSuccessfulPaymentForRegistration(
-      registration.id,
-    );
-  if (existingPayment) {
-    throw new Error("This registration has already been paid for.");
-  }
-
-  const category = await db.query.registrationCategories.findFirst({
-    where: eq(registrationCategories.id, registration.categoryId),
-    columns: { slug: true },
-  });
-  const ticketType = await db.query.ticketTypes.findFirst({
-    where: eq(
-      ticketTypes.slug,
-      category?.slug === "student" ? "student" : "non-student",
-    ),
-  });
-  if (!ticketType?.active) {
-    throw new Error("The required ticket type is unavailable.");
-  }
-
-  const checkout = await paymentService.preparePaystackCheckout({
-    email: registration.email,
-    amount: Number(ticketType.price),
-    registrationId: registration.id,
-    currency: ticketType.currency,
-  });
-  return {
-    registrationId: registration.id,
-    ticketPrice: ticketType.price,
-    currency: ticketType.currency,
-    checkout,
   };
 }
 
@@ -672,6 +606,7 @@ export async function findConfirmationByCode(code: string) {
   const db = getDb();
   const row = await db
     .select({
+      id: registrations.id,
       fullName: registrations.fullName,
       status: registrations.status,
       registrationCode: registrations.registrationCode,

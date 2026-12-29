@@ -1,4 +1,4 @@
-import { and, desc, eq, or } from "drizzle-orm";
+import { and, desc, eq } from "drizzle-orm";
 import { Resend } from "resend";
 import { render } from "@react-email/render";
 import { getDb } from "@/db";
@@ -90,16 +90,11 @@ export async function sendRegistrationConfirmationEmail(
     const [payment] = await db
       .select({ status: payments.status })
       .from(payments)
-      .leftJoin(
+      .innerJoin(
         paymentRegistrations,
         eq(paymentRegistrations.paymentId, payments.id),
       )
-      .where(
-        or(
-          eq(payments.registrationId, registrationId),
-          eq(paymentRegistrations.registrationId, registrationId),
-        ),
-      )
+      .where(eq(paymentRegistrations.registrationId, registrationId))
       .orderBy(desc(payments.createdAt))
       .limit(1);
 

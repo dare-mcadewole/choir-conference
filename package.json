@@ -18,7 +18,6 @@
     "@hookform/resolvers": "^5.1.1",
     "@mycgac/pay": "^0.1.0",
     "@neondatabase/serverless": "^1.0.1",
-    "@paystack/inline-js": "^2.22.2",
     "@react-email/components": "^0.0.36",
     "@react-email/render": "^1.1.2",
     "@supabase/ssr": "0.10.0",
@@ -48,7 +47,6 @@
   },
   "devDependencies": {
     "@types/node": "^22.15.21",
-    "@types/paystack__inline-js": "^1.0.3",
     "@types/pg": "^8.23.1",
     "@types/qrcode": "^1.5.5",
     "@types/react": "^19.1.6",

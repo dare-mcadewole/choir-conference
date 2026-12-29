@@ -1,17 +1,10 @@
 "use client";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useMemo, useState } from "react";
 import { zodResolver } from "@hookform/resolvers/zod";
-import { CheckCircle2, Clock, CreditCard, LoaderCircle } from "lucide-react";
+import { CheckCircle2 } from "lucide-react";
 import { Controller, useForm } from "react-hook-form";
 import type { z } from "zod";
-import { openPaystackCheckout } from "@/features/payment/checkout";
-import type { PaystackCheckoutConfig } from "@/features/payment/types";
-import {
-  checkRegistrationPayment,
-  retryRegistrationPayment,
-  submitRegistration,
-} from "@/features/registration/actions";
-import { formatCurrency } from "@/lib/utils";
+import { submitRegistration } from "@/features/registration/actions";
 import { Button } from "@/components/ui/button";
 import {
   Combobox,
@@ -71,22 +64,6 @@ type SuccessState = {
   ticket: TicketDetails | null;
 };
 
-type PendingPaymentState = {
-  registrationId: string;
-  ticketPrice: string;
-  currency: string;
-  reference: string | null;
-  stage: "unpaid" | "confirming" | "delayed";
-  message: string | null;
-};
-
-const PAYMENT_POLL_INTERVAL_MS = 1500;
-const PAYMENT_POLL_ATTEMPTS = 40;
-
-function wait(ms: number) {
-  return new Promise((resolve) => setTimeout(resolve, ms));
-}
-
 export function RegistrationForm({
   assemblies,
   categories,
@@ -96,12 +73,7 @@ export function RegistrationForm({
   initial,
 }: Props) {
   const [success, setSuccess] = useState<SuccessState | null>(null);
-  const [pendingPayment, setPendingPayment] =
-    useState<PendingPaymentState | null>(null);
-  const [isStartingPayment, setIsStartingPayment] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const paymentAttemptRef = useRef(0);
-  const paymentSettledRef = useRef(false);
   const supportContact = process.env.NEXT_PUBLIC_SUPPORT_CONTACT;
 
   const schema = useMemo(
@@ -184,230 +156,6 @@ export function RegistrationForm({
       .slice(0, 8);
   }, [institutions, institution]);
 
-  useEffect(() => {
-    return () => {
-      paymentAttemptRef.current += 1;
-    };
-  }, []);
-
-  async function confirmPayment(
-    attempt: number,
-    reference: string,
-    registrationId: string,
-    ticketPrice: string,
-    currency: string,
-  ) {
-    for (let index = 0; index < PAYMENT_POLL_ATTEMPTS; index += 1) {
-      if (attempt !== paymentAttemptRef.current) return;
-      try {
-        const response = await checkRegistrationPayment(reference);
-        if (attempt !== paymentAttemptRef.current) return;
-        if (!response.ok) {
-          setPendingPayment((current) =>
-            current && current.registrationId === registrationId
-              ? {
-                  ...current,
-                  stage: current.reference ? "delayed" : "unpaid",
-                  message: response.error,
-                }
-              : current,
-          );
-          return;
-        }
-        if (response.status === "SUCCESSFUL" && response.ticket) {
-          setPendingPayment(null);
-          setSuccess({
-            code: response.ticket.code,
-            requiresPayment: false,
-            ticket: response.ticket,
-          });
-          return;
-        }
-        if (response.status === "FAILED") {
-          setPendingPayment((current) =>
-            current && current.registrationId === registrationId
-              ? {
-                  ...current,
-                  reference: null,
-                  stage: "unpaid",
-                  message: "Your payment failed. Please try again.",
-                }
-              : current,
-          );
-          return;
-        }
-      } catch {
-        if (attempt !== paymentAttemptRef.current) return;
-        setPendingPayment((current) =>
-          current && current.registrationId === registrationId
-            ? {
-                ...current,
-                reference,
-                stage: "delayed",
-                message:
-                  "We could not check your payment status. Please try again.",
-              }
-            : current,
-        );
-        return;
-      }
-      await wait(PAYMENT_POLL_INTERVAL_MS);
-    }
-    if (attempt !== paymentAttemptRef.current) return;
-    setPendingPayment((current) =>
-      current && current.registrationId === registrationId
-        ? {
-            ...current,
-            reference,
-            stage: "delayed",
-            message:
-              "We haven’t received confirmation from Paystack yet. If you completed payment, check again in a moment.",
-          }
-        : current,
-    );
-  }
-
-  async function startCheckout(
-    attempt: number,
-    checkout: PaystackCheckoutConfig,
-    registrationId: string,
-    ticketPrice: string,
-    currency: string,
-  ) {
-    paymentSettledRef.current = false;
-    setIsStartingPayment(true);
-    setPendingPayment({
-      registrationId,
-      ticketPrice,
-      currency,
-      reference: null,
-      stage: "unpaid",
-      message: null,
-    });
-    try {
-      await openPaystackCheckout(checkout, {
-        shouldOpen: () => attempt === paymentAttemptRef.current,
-        onLoad: () => {
-          if (attempt !== paymentAttemptRef.current) return;
-          setIsStartingPayment(false);
-        },
-        onSuccess: (reference) => {
-          if (attempt !== paymentAttemptRef.current) return;
-          paymentSettledRef.current = true;
-          setIsStartingPayment(false);
-          setPendingPayment((current) =>
-            current
-              ? {
-                  ...current,
-                  reference,
-                  stage: "confirming",
-                  message: null,
-                }
-              : current,
-          );
-          void confirmPayment(
-            attempt,
-            reference,
-            registrationId,
-            ticketPrice,
-            currency,
-          );
-        },
-        onCancel: () => {
-          if (attempt !== paymentAttemptRef.current) return;
-          if (paymentSettledRef.current) return;
-          setIsStartingPayment(false);
-          setPendingPayment((current) =>
-            current
-              ? {
-                  ...current,
-                  stage: "unpaid",
-                  message:
-                    "Payment was not completed. You can try again whenever you are ready.",
-                }
-              : current,
-          );
-        },
-        onError: (message) => {
-          if (attempt !== paymentAttemptRef.current) return;
-          setIsStartingPayment(false);
-          setPendingPayment((current) =>
-            current ? { ...current, stage: "unpaid", message } : current,
-          );
-        },
-      });
-    } catch (checkoutError) {
-      if (attempt !== paymentAttemptRef.current) return;
-      setIsStartingPayment(false);
-      setPendingPayment((current) =>
-        current
-          ? {
-              ...current,
-              stage: "unpaid",
-              message:
-                checkoutError instanceof Error
-                  ? checkoutError.message
-                  : "Could not open secure checkout.",
-            }
-          : current,
-      );
-    }
-  }
-
-  async function handleRetryPayment() {
-    if (!pendingPayment || isStartingPayment) return;
-    if (pendingPayment.stage === "delayed" && pendingPayment.reference) {
-      const { reference, registrationId, ticketPrice, currency } =
-        pendingPayment;
-      setPendingPayment((current) =>
-        current ? { ...current, stage: "confirming", message: null } : current,
-      );
-      await confirmPayment(
-        paymentAttemptRef.current,
-        reference,
-        registrationId,
-        ticketPrice,
-        currency,
-      );
-      return;
-    }
-    setIsStartingPayment(true);
-    try {
-      const response = await retryRegistrationPayment(
-        pendingPayment.registrationId,
-      );
-      if (!response.ok) {
-        setIsStartingPayment(false);
-        setPendingPayment((current) =>
-          current ? { ...current, message: response.error } : current,
-        );
-        return;
-      }
-      const attempt = paymentAttemptRef.current + 1;
-      paymentAttemptRef.current = attempt;
-      await startCheckout(
-        attempt,
-        response.checkout,
-        response.registrationId,
-        String(response.ticketPrice),
-        response.currency,
-      );
-    } catch (retryError) {
-      setIsStartingPayment(false);
-      setPendingPayment((current) =>
-        current
-          ? {
-              ...current,
-              message:
-                retryError instanceof Error
-                  ? retryError.message
-                  : "Payment could not be started.",
-            }
-          : current,
-      );
-    }
-  }
-
   const onSubmit = handleSubmit(async (data) => {
     setError(null);
     const response = await submitRegistration(data);
@@ -415,21 +163,13 @@ export function RegistrationForm({
       setError(response.error);
       return;
     }
-    if (response.requiresPayment && response.checkout) {
-      const attempt = paymentAttemptRef.current + 1;
-      paymentAttemptRef.current = attempt;
-      void startCheckout(
-        attempt,
-        response.checkout,
-        response.registrationId,
-        String(response.ticketPrice),
-        response.currency,
-      );
+    if (response.requiresPayment) {
+      window.location.assign(`/registration/${response.code}`);
       return;
     }
     setSuccess({
       code: response.code,
-      requiresPayment: response.requiresPayment,
+      requiresPayment: false,
       ticket: response.ticket,
     });
   });
@@ -464,100 +204,6 @@ export function RegistrationForm({
           </p>
         </div>
         {success.ticket && <TicketCard ticket={success.ticket} />}
-      </div>
-    );
-  }
-
-  if (pendingPayment) {
-    const formattedAmount = formatCurrency(
-      pendingPayment.ticketPrice,
-      pendingPayment.currency,
-    );
-    return (
-      <div className="space-y-6 text-center">
-        {pendingPayment.stage === "confirming" ? (
-          <>
-            <span className="mx-auto grid size-16 place-items-center rounded-full bg-primary-50 text-primary">
-              <LoaderCircle
-                className="animate-spin"
-                size={30}
-                strokeWidth={1.75}
-              />
-            </span>
-            <div>
-              <h2 className="font-display text-3xl uppercase">
-                Confirming payment
-              </h2>
-              <p className="mt-2 text-sm leading-6 text-slate-600">
-                We&apos;re waiting for Paystack to confirm your payment of{" "}
-                <strong>{formattedAmount}</strong>. This usually takes a few
-                seconds.
-              </p>
-            </div>
-          </>
-        ) : (
-          <>
-            <span className="mx-auto grid size-16 place-items-center rounded-full bg-primary-50 text-primary">
-              {pendingPayment.stage === "delayed" ? (
-                <Clock size={30} strokeWidth={1.75} />
-              ) : (
-                <CreditCard size={30} strokeWidth={1.75} />
-              )}
-            </span>
-            <div>
-              <h2 className="font-display text-3xl uppercase">
-                {pendingPayment.stage === "delayed"
-                  ? "Payment pending confirmation"
-                  : "Complete your payment"}
-              </h2>
-              <p className="mt-2 text-sm leading-6 text-slate-600">
-                {pendingPayment.message ??
-                  "Your registration has been saved. Complete payment to confirm your spot."}
-              </p>
-            </div>
-            <div className="mx-auto max-w-sm rounded-xl border border-dashed border-primary-200 bg-primary-50/70 px-5 py-4">
-              <p className="text-[10px] font-bold uppercase tracking-[.2em] text-primary-600">
-                Amount due
-              </p>
-              <p className="mt-1 text-2xl font-semibold text-slate-900">
-                {formattedAmount}
-              </p>
-            </div>
-            <Button
-              type="button"
-              variant="secondary"
-              size="lg"
-              className="w-full"
-              loading={isStartingPayment}
-              loadingText={
-                pendingPayment.stage === "delayed"
-                  ? "Checking payment..."
-                  : "Opening checkout..."
-              }
-              onClick={() => void handleRetryPayment()}
-            >
-              {pendingPayment.stage === "delayed"
-                ? "Check payment status"
-                : "Pay now"}
-            </Button>
-            {supportContact && (
-              <p className="text-xs leading-5 text-slate-500">
-                Need help?{" "}
-                <a
-                  href={`https://wa.me/${supportContact}?text=${encodeURIComponent(
-                    "Hi support, I need help with my conference registration payment.",
-                  )}`}
-                  target="_blank"
-                  rel="noreferrer"
-                  className="font-semibold text-primary"
-                >
-                  Contact support
-                </a>
-                .
-              </p>
-            )}
-          </>
-        )}
       </div>
     );
   }
