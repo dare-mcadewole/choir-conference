@@ -8,35 +8,68 @@ import {
   Section,
   Text,
 } from "@react-email/components";
+import type { PaymentStatus } from "@/features/payment/schema";
 import { BaseEmail, emailColors } from "./base";
 
+const PAYMENT_STATUS_LABELS: Record<PaymentStatus, string> = {
+  PENDING: "Pending",
+  SUCCESSFUL: "Paid",
+  FAILED: "Failed",
+};
+
+const PAYMENT_STATUS_COLORS: Record<PaymentStatus, string> = {
+  PENDING: "#B45309",
+  SUCCESSFUL: "#047857",
+  FAILED: "#BE123C",
+};
+
 export function RegistrationConfirmationEmail({
+  kind = "registration",
   name,
   code,
   assembly,
   family,
   familyAlias,
+  paymentStatus,
+  amountLabel,
+  paymentReference,
   ticketUrl,
   whatsappUrl,
 }: {
+  kind?: "registration" | "payment";
   name: string;
   code: string;
   assembly: string;
   family: string;
   familyAlias?: string | null;
-  ticketUrl: string;
+  paymentStatus?: PaymentStatus | null;
+  amountLabel?: string;
+  paymentReference?: string | null;
+  ticketUrl?: string | null;
   whatsappUrl?: string;
 }) {
   const alias = familyAlias?.trim();
   const familyLabel = alias && alias !== family ? `${family} (${alias})` : family;
+  const isPayment = kind === "payment";
 
   return (
-    <BaseEmail preview="Your All Choirs' Conference registration is confirmed">
-      <Text style={styles.eyebrow}>REGISTRATION CONFIRMED</Text>
-      <Heading style={styles.heading}>Welcome, {name}.</Heading>
+    <BaseEmail
+      preview={
+        isPayment
+          ? "Your All Choirs' Conference payment is confirmed"
+          : "Your All Choirs' Conference registration is confirmed"
+      }
+    >
+      <Text style={styles.eyebrow}>
+        {isPayment ? "PAYMENT CONFIRMED" : "REGISTRATION CONFIRMED"}
+      </Text>
+      <Heading style={styles.heading}>
+        {isPayment ? `Payment received, ${name}.` : `Welcome, ${name}.`}
+      </Heading>
       <Text style={styles.paragraph}>
-        Your place at the All Choirs&apos; Conference 2027 is secure. Keep your
-        registration code handy for check-in.
+        {isPayment
+          ? "We have received your payment for the All Choirs' Conference 2027. Your registration is now confirmed and your ticket is ready."
+          : "Your registration for the All Choirs' Conference 2027 has been confirmed. Keep your registration code handy. Your ticket will be sent after payment is confirmed."}
       </Text>
 
       <Section style={styles.codePanel}>
@@ -55,11 +88,35 @@ export function RegistrationConfirmationEmail({
             <Text style={styles.detailValue}>{familyLabel}</Text>
           </Column>
         </Row>
+        {isPayment && paymentStatus && (
+          <Row>
+            <Column style={styles.paymentColumn}>
+              <Text style={styles.detailLabel}>PAYMENT STATUS</Text>
+              <Text
+                style={{
+                  ...styles.detailValue,
+                  color: PAYMENT_STATUS_COLORS[paymentStatus],
+                }}
+              >
+                {PAYMENT_STATUS_LABELS[paymentStatus]}
+              </Text>
+            </Column>
+          </Row>
+        )}
       </Section>
 
-      <Button href={ticketUrl} style={styles.button}>
-        VIEW YOUR TICKET
-      </Button>
+      {isPayment && amountLabel && (
+        <Text style={styles.paymentSummary}>
+          Amount paid: <strong>{amountLabel}</strong>
+          {paymentReference ? ` · Reference ${paymentReference}` : ""}
+        </Text>
+      )}
+
+      {ticketUrl && (
+        <Button href={ticketUrl} style={styles.button}>
+          VIEW YOUR TICKET
+        </Button>
+      )}
 
       {whatsappUrl && (
         <Text style={styles.whatsapp}>
@@ -70,7 +127,9 @@ export function RegistrationConfirmationEmail({
       )}
 
       <Text style={styles.note}>
-        Present your ticket QR code at conference check-in.
+        {isPayment
+          ? "Present your ticket QR code at conference check-in."
+          : "We will email your ticket as soon as your payment is confirmed."}
       </Text>
     </BaseEmail>
   );
@@ -134,6 +193,12 @@ const styles = {
     verticalAlign: "top",
     width: "50%",
   },
+  paymentColumn: {
+    paddingRight: "12px",
+    paddingTop: "12px",
+    verticalAlign: "top",
+    width: "50%",
+  },
   detailLabel: {
     color: emailColors.muted,
     fontSize: "9px",
@@ -148,6 +213,12 @@ const styles = {
     fontWeight: 600,
     lineHeight: "20px",
     margin: "3px 0 0",
+  },
+  paymentSummary: {
+    color: emailColors.body,
+    fontSize: "13px",
+    lineHeight: "20px",
+    margin: "0 0 20px",
   },
   button: {
     backgroundColor: emailColors.accent,

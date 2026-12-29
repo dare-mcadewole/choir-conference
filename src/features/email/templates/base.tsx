@@ -27,6 +27,10 @@ export const emailColors = {
   tint: "#F5F7FF",
 } as const;
 
+const APP_ENV = process.env.NEXT_PUBLIC_APP_ENV?.trim().toLowerCase();
+const IS_TEST_ENVIRONMENT =
+  APP_ENV === "test" || process.env.NODE_ENV !== "production";
+
 type BaseEmailProps = {
   preview: string;
   children: ReactNode;
@@ -41,6 +45,15 @@ export function BaseEmail({ preview, children }: BaseEmailProps) {
       <Preview>{preview}</Preview>
       <Body style={styles.body}>
         <Container style={styles.container}>
+          {IS_TEST_ENVIRONMENT && (
+            <Section style={styles.testBanner}>
+              <Text style={styles.testBannerText}>
+                TEST ENVIRONMENT · This email was sent from the test
+                environment.
+              </Text>
+            </Section>
+          )}
+
           <Section style={styles.topBar}>
             <Row style={styles.topBarRow}>
               <Column style={styles.topBarPrimary}>&nbsp;</Column>
@@ -102,6 +115,20 @@ const styles = {
     maxWidth: "600px",
     overflow: "hidden",
     width: "100%",
+  },
+  testBanner: {
+    backgroundColor: "#FEF3C7",
+    borderBottom: "1px solid #F59E0B",
+    padding: "10px 32px",
+  },
+  testBannerText: {
+    color: "#92400E",
+    fontSize: "10px",
+    fontWeight: 700,
+    letterSpacing: "1.2px",
+    lineHeight: "16px",
+    margin: 0,
+    textAlign: "center",
   },
   topBar: {
     backgroundColor: emailColors.primary,

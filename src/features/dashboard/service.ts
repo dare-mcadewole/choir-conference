@@ -213,7 +213,7 @@ export async function findAdminOverview() {
         .from(payments)
         .where(eq(payments.status, "SUCCESSFUL")),
       db
-        .select({ value: sum(payments.amount) })
+        .select({ value: sum(payments.amountMinor) })
         .from(payments)
         .where(eq(payments.status, "SUCCESSFUL")),
       db.select({ value: count() }).from(assemblies),
@@ -223,7 +223,7 @@ export async function findAdminOverview() {
     confirmed: confirmed[0]?.value ?? 0,
     pending: pending[0]?.value ?? 0,
     paid: paid[0]?.value ?? 0,
-    revenue: revenue[0]?.value ?? "0",
+    revenue: String(Number(revenue[0]?.value ?? 0) / 100),
     assemblies: assemblyCount[0]?.value ?? 0,
   };
 }

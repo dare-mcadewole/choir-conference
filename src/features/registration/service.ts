@@ -22,11 +22,8 @@ import * as emailService from "@/features/email/service";
 import * as paymentService from "@/features/payment/service";
 import type { RegistrationInput } from "./validation";
 import * as institutionService from "@/features/institution/service";
-import {
-  generateRegistrationCode,
-  generateToken,
-} from "@/features/registration/utils";
-import { HistoricalJsonData } from "@/features/ticket/types";
+import { generateRegistrationCode } from "@/features/registration/utils";
+import type { HistoricalJsonData, TicketDetails } from "@/features/ticket/types";
 
 export async function lookupRegistrant(query: string) {
   const db = getDb();
@@ -404,11 +401,7 @@ export async function createRegistration(input: RegistrationInput) {
   if (!ticketType?.active)
     throw new Error("The required ticket type is unavailable.");
 
-  const confirmed = !settings.requirePayment;
-  const registrationCode = confirmed
-    ? generateRegistrationCode(input.fullName)
-    : null;
-  const ticketToken = confirmed ? generateToken() : null;
+  const registrationCode = generateRegistrationCode(input.fullName);
   const [ticketDetails] = await db
     .select({
       assembly: assemblies.name,
@@ -440,6 +433,9 @@ export async function createRegistration(input: RegistrationInput) {
       "The selected assembly is not assigned to a family for the active conference.",
     );
   }
+  if (settings.requirePayment) {
+    await paymentService.assertPaymentsAvailable();
+  }
 
   const [registration] = await db
     .insert(registrations)
@@ -456,10 +452,8 @@ export async function createRegistration(input: RegistrationInput) {
       institution: category.slug === "student" ? input.institution : null,
       academicLevelId:
         category.slug === "student" ? input.academicLevelId : null,
-      status: "PENDING_PAYMENT", // confirmed ? "CONFIRMED" : "PENDING_PAYMENT",
+      status: "PENDING_PAYMENT",
       registrationCode,
-      ticketToken,
-      confirmedAt: confirmed ? new Date() : null,
     })
     .returning();
   if (!registration) throw new Error("We could not create your registration.");
@@ -473,39 +467,72 @@ export async function createRegistration(input: RegistrationInput) {
         })),
       )
       .onConflictDoNothing();
-  if (confirmed && ticketToken) {
-    await db
-      .insert(tickets)
-      .values({ registrationId: registration.id, token: ticketToken });
-    await emailService.sendRegistrationConfirmationEmail(registration.id);
-  }
-  const checkoutUrl = settings.requirePayment
-    ? await paymentService.initializePaystackCheckout({
-        email: input.email,
-        amount: Number(ticketType.price),
-        registrationId: registration.id,
-      })
-    : undefined;
+  await emailService.sendRegistrationConfirmationEmail(registration.id);
   return {
+    registrationId: registration.id,
     code: registrationCode,
-    requiresPayment: settings.requirePayment,
+    requiresPayment: true,
     ticketPrice: ticketType.price,
-    checkoutUrl,
-    ticket:
-      ticketToken && registrationCode && ticketDetails
-        ? {
-            fullName: registration.fullName,
-            code: registrationCode,
-            assembly: ticketDetails.assembly,
-            family: ticketDetails.family,
-            familyAlias: ticketDetails.familyAlias,
-            token: ticketToken,
-            theme: settings.theme,
-            anchorScripture: settings.anchorScripture,
-            amount: ticketType.price,
-            registrationStatus: registration.status,
-          }
-        : null,
+    currency: ticketType.currency,
+    ticket: null,
+  };
+}
+
+export async function findRegistrationTicketDetails(
+  registrationId: string,
+): Promise<TicketDetails | null> {
+  const db = getDb();
+  const [row] = await db
+    .select({
+      fullName: registrations.fullName,
+      code: registrations.registrationCode,
+      token: registrations.ticketToken,
+      status: registrations.status,
+      assembly: assemblies.name,
+      family: conferenceFamilies.name,
+      familyAlias: conferenceFamilies.alias,
+      categorySlug: registrationCategories.slug,
+    })
+    .from(registrations)
+    .innerJoin(assemblies, eq(registrations.assemblyId, assemblies.id))
+    .leftJoin(
+      registrationCategories,
+      eq(registrations.categoryId, registrationCategories.id),
+    )
+    .leftJoin(
+      conferenceFamilyAssemblies,
+      eq(assemblies.id, conferenceFamilyAssemblies.assemblyId),
+    )
+    .leftJoin(
+      conferenceFamilies,
+      eq(conferenceFamilyAssemblies.familyId, conferenceFamilies.id),
+    )
+    .where(eq(registrations.id, registrationId))
+    .limit(1);
+  if (!row?.code || !row.token) return null;
+
+  const [settings, ticketType] = await Promise.all([
+    db.query.conference.findFirst(),
+    db.query.ticketTypes.findFirst({
+      where: eq(
+        ticketTypes.slug,
+        row.categorySlug === "student" ? "student" : "non-student",
+      ),
+      columns: { price: true },
+    }),
+  ]);
+
+  return {
+    fullName: row.fullName,
+    code: row.code,
+    assembly: row.assembly,
+    family: row.family,
+    familyAlias: row.familyAlias,
+    token: row.token,
+    theme: settings?.theme ?? null,
+    anchorScripture: settings?.anchorScripture ?? null,
+    amount: ticketType?.price ?? null,
+    registrationStatus: row.status,
   };
 }
 
@@ -553,6 +580,7 @@ export async function findConfirmationByCode(code: string) {
   const db = getDb();
   const row = await db
     .select({
+      id: registrations.id,
       fullName: registrations.fullName,
       status: registrations.status,
       registrationCode: registrations.registrationCode,

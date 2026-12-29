@@ -1,8 +1,6 @@
 import {
   boolean,
-  index,
   pgTable,
-  uuid,
   uniqueIndex,
   varchar,
 } from "drizzle-orm/pg-core";
@@ -21,7 +19,6 @@ export const assemblies = pgTable(
   },
   (table) => [
     uniqueIndex("assembly_slug_unique").on(table.slug),
-    // index("assembly_family_idx").on(table.familyId),
   ],
 );
 

@@ -1,0 +1,1 @@
+ALTER TABLE "conference" ADD COLUMN "accept_payments" boolean DEFAULT true NOT NULL;

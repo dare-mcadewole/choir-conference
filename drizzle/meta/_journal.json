@@ -71,6 +71,41 @@
       "when": 1795682550227,
       "tag": "0009_chunky_vulcan",
       "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "7",
+      "when": 1797938161770,
+      "tag": "0010_flawless_dragon_man",
+      "breakpoints": true
+    },
+    {
+      "idx": 11,
+      "version": "7",
+      "when": 1797940336881,
+      "tag": "0011_reflective_lyja",
+      "breakpoints": true
+    },
+    {
+      "idx": 12,
+      "version": "7",
+      "when": 1798411408850,
+      "tag": "0012_majestic_leopardon",
+      "breakpoints": true
+    },
+    {
+      "idx": 13,
+      "version": "7",
+      "when": 1798567187506,
+      "tag": "0013_cgacpay_payments",
+      "breakpoints": true
+    },
+    {
+      "idx": 14,
+      "version": "7",
+      "when": 1798575766519,
+      "tag": "0014_bulk_payment_minimum",
+      "breakpoints": true
     }
   ]
 }

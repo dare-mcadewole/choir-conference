@@ -58,6 +58,12 @@ type Props = {
 const supportTemplate =
   "Hi support, please add my assembly to the choir conference registration site: ";
 
+type SuccessState = {
+  code: string | null;
+  requiresPayment: boolean;
+  ticket: TicketDetails | null;
+};
+
 export function RegistrationForm({
   assemblies,
   categories,
@@ -66,12 +72,9 @@ export function RegistrationForm({
   levels,
   initial,
 }: Props) {
-  const [success, setSuccess] = useState<{
-    code: string | null;
-    requiresPayment: boolean;
-    ticket: TicketDetails | null;
-  } | null>(null);
+  const [success, setSuccess] = useState<SuccessState | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const supportContact = process.env.NEXT_PUBLIC_SUPPORT_CONTACT;
 
   const schema = useMemo(
     () => createRegistrationFormSchema(categories),
@@ -153,6 +156,24 @@ export function RegistrationForm({
       .slice(0, 8);
   }, [institutions, institution]);
 
+  const onSubmit = handleSubmit(async (data) => {
+    setError(null);
+    const response = await submitRegistration(data);
+    if (!response.ok) {
+      setError(response.error);
+      return;
+    }
+    if (!response.ticket) {
+      window.location.assign(`/registration/${response.code}`);
+      return;
+    }
+    setSuccess({
+      code: response.code,
+      requiresPayment: true,
+      ticket: response.ticket,
+    });
+  });
+
   if (!assemblies.length)
     return (
       <div className="rounded-2xl border border-amber-200 bg-amber-50 p-6 text-amber-900">
@@ -178,7 +199,7 @@ export function RegistrationForm({
           </h2>
           <p className="mt-0.5 text-slate-600">
             {success.requiresPayment
-              ? "Your registration is awaiting payment. We’ll take you to secure checkout next."
+              ? "Your registration is awaiting payment confirmation."
               : "Your digital ticket is ready"}
           </p>
         </div>
@@ -186,21 +207,6 @@ export function RegistrationForm({
       </div>
     );
   }
-
-  const onSubmit = handleSubmit(async (data) => {
-    const response = await submitRegistration(data);
-    if (!response.ok) {
-      setError(response.error);
-      return;
-    }
-    if (response.checkoutUrl) {
-      window.location.assign(response.checkoutUrl);
-      return;
-    }
-    setSuccess(response);
-  });
-
-  const supportContact = process.env.NEXT_PUBLIC_SUPPORT_CONTACT;
 
   return (
     <>
