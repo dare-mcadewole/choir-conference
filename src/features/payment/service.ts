@@ -360,7 +360,9 @@ async function verifyAndReconcile(paymentId: string): Promise<PaymentStatus> {
   await Promise.all(
     outcome.confirmedRegistrationIds.map((registrationId) =>
       emailService
-        .sendRegistrationConfirmationEmail(registrationId)
+        .sendRegistrationConfirmationEmail(registrationId, {
+          type: "payment-confirmation",
+        })
         .catch((error) => {
           console.error(
             "Could not send the registration confirmation email.",

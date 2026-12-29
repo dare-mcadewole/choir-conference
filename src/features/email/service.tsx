@@ -13,6 +13,9 @@ import { registrations } from "@/features/registration/schema";
 import { RegistrationConfirmationEmail } from "./templates/registration-confirmation";
 
 type EmailStatus = "SENT" | "FAILED" | "SKIPPED";
+export type ConfirmationEmailType =
+  | "registration-confirmation"
+  | "payment-confirmation";
 
 async function logEmail({
   registrationId,
@@ -20,18 +23,20 @@ async function logEmail({
   providerId,
   status,
   error,
+  type,
 }: {
   registrationId: string;
   recipient: string;
   providerId?: string | null;
   status: EmailStatus;
   error?: string | null;
+  type: ConfirmationEmailType;
 }) {
   try {
     const db = getDb();
     await db.insert(emailLogs).values({
       registrationId,
-      type: "registration-confirmation",
+      type,
       recipient,
       providerId: providerId ?? null,
       status,
@@ -44,6 +49,7 @@ async function logEmail({
 
 export async function sendRegistrationConfirmationEmail(
   registrationId: string,
+  { type = "registration-confirmation" }: { type?: ConfirmationEmailType } = {},
 ) {
   let recipient = "";
 
@@ -80,7 +86,7 @@ export async function sendRegistrationConfirmationEmail(
     const alreadySent = await db.query.emailLogs.findFirst({
       where: and(
         eq(emailLogs.registrationId, registrationId),
-        eq(emailLogs.type, "registration-confirmation"),
+        eq(emailLogs.type, type),
         eq(emailLogs.status, "SENT"),
       ),
       columns: { id: true },
@@ -106,6 +112,7 @@ export async function sendRegistrationConfirmationEmail(
       await logEmail({
         registrationId,
         recipient,
+        type,
         status: "SKIPPED",
         error: "Resend is not configured.",
       });
@@ -139,6 +146,7 @@ export async function sendRegistrationConfirmationEmail(
     await logEmail({
       registrationId,
       recipient,
+      type,
       providerId: data?.id,
       status: "SENT",
     });
@@ -158,6 +166,7 @@ export async function sendRegistrationConfirmationEmail(
       await logEmail({
         registrationId,
         recipient,
+        type,
         status: "FAILED",
         error: message,
       });
