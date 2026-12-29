@@ -2,6 +2,7 @@ import { and, desc, eq } from "drizzle-orm";
 import { Resend } from "resend";
 import { render } from "@react-email/render";
 import { getDb } from "@/db";
+import { formatCurrency } from "@/lib/utils";
 import { assemblies } from "@/features/assembly/schema";
 import { emailLogs } from "@/features/email/schema";
 import {
@@ -52,6 +53,7 @@ export async function sendRegistrationConfirmationEmail(
   { type = "registration-confirmation" }: { type?: ConfirmationEmailType } = {},
 ) {
   let recipient = "";
+  const isPayment = type === "payment-confirmation";
 
   try {
     const db = getDb();
@@ -79,7 +81,8 @@ export async function sendRegistrationConfirmationEmail(
       .where(eq(registrations.id, registrationId))
       .limit(1);
 
-    if (!registration?.code || !registration.token) return false;
+    if (!registration?.code) return false;
+    if (isPayment && !registration.token) return false;
 
     recipient = registration.email;
 
@@ -93,16 +96,23 @@ export async function sendRegistrationConfirmationEmail(
     });
     if (alreadySent) return true;
 
-    const [payment] = await db
-      .select({ status: payments.status })
-      .from(payments)
-      .innerJoin(
-        paymentRegistrations,
-        eq(paymentRegistrations.paymentId, payments.id),
-      )
-      .where(eq(paymentRegistrations.registrationId, registrationId))
-      .orderBy(desc(payments.createdAt))
-      .limit(1);
+    const [payment] = isPayment
+      ? await db
+          .select({
+            status: payments.status,
+            amountMinor: payments.amountMinor,
+            currency: payments.currency,
+            providerReference: payments.providerReference,
+          })
+          .from(payments)
+          .innerJoin(
+            paymentRegistrations,
+            eq(paymentRegistrations.paymentId, payments.id),
+          )
+          .where(eq(paymentRegistrations.registrationId, registrationId))
+          .orderBy(desc(payments.createdAt))
+          .limit(1)
+      : [];
 
     const apiKey = process.env.RESEND_API_KEY;
     const from = process.env.RESEND_FROM_EMAIL;
@@ -119,15 +129,24 @@ export async function sendRegistrationConfirmationEmail(
       return false;
     }
 
-    const ticketUrl = `${appUrl.replace(/\/+$/, "")}/ticket/${encodeURIComponent(registration.token)}`;
+    const ticketUrl = registration.token
+      ? `${appUrl.replace(/\/+$/, "")}/ticket/${encodeURIComponent(registration.token)}`
+      : null;
     const html = await render(
       <RegistrationConfirmationEmail
+        kind={isPayment ? "payment" : "registration"}
         name={registration.fullName}
         code={registration.code}
         assembly={registration.assembly}
         family={registration.family ?? "Not assigned"}
         familyAlias={registration.familyAlias}
         paymentStatus={payment?.status ?? null}
+        amountLabel={
+          payment
+            ? formatCurrency(payment.amountMinor / 100, payment.currency)
+            : undefined
+        }
+        paymentReference={payment?.providerReference}
         ticketUrl={ticketUrl}
         whatsappUrl={registration.whatsappUrl ?? undefined}
       />,
@@ -137,7 +156,9 @@ export async function sendRegistrationConfirmationEmail(
     const { data, error } = await resend.emails.send({
       from,
       to: registration.email,
-      subject: "Your All Choirs' Conference 2027 registration is confirmed",
+      subject: isPayment
+        ? "Payment confirmed for your All Choirs' Conference 2027 registration"
+        : "Your All Choirs' Conference 2027 registration is confirmed",
       html,
     });
 

@@ -24,34 +24,52 @@ const PAYMENT_STATUS_COLORS: Record<PaymentStatus, string> = {
 };
 
 export function RegistrationConfirmationEmail({
+  kind = "registration",
   name,
   code,
   assembly,
   family,
   familyAlias,
   paymentStatus,
+  amountLabel,
+  paymentReference,
   ticketUrl,
   whatsappUrl,
 }: {
+  kind?: "registration" | "payment";
   name: string;
   code: string;
   assembly: string;
   family: string;
   familyAlias?: string | null;
   paymentStatus?: PaymentStatus | null;
-  ticketUrl: string;
+  amountLabel?: string;
+  paymentReference?: string | null;
+  ticketUrl?: string | null;
   whatsappUrl?: string;
 }) {
   const alias = familyAlias?.trim();
   const familyLabel = alias && alias !== family ? `${family} (${alias})` : family;
+  const isPayment = kind === "payment";
 
   return (
-    <BaseEmail preview="Your All Choirs' Conference registration is confirmed">
-      <Text style={styles.eyebrow}>REGISTRATION CONFIRMED</Text>
-      <Heading style={styles.heading}>Welcome, {name}.</Heading>
+    <BaseEmail
+      preview={
+        isPayment
+          ? "Your All Choirs' Conference payment is confirmed"
+          : "Your All Choirs' Conference registration is confirmed"
+      }
+    >
+      <Text style={styles.eyebrow}>
+        {isPayment ? "PAYMENT CONFIRMED" : "REGISTRATION CONFIRMED"}
+      </Text>
+      <Heading style={styles.heading}>
+        {isPayment ? `Payment received, ${name}.` : `Welcome, ${name}.`}
+      </Heading>
       <Text style={styles.paragraph}>
-        Your place at the All Choirs&apos; Conference 2027 is secure. Keep your
-        registration code handy for check-in.
+        {isPayment
+          ? "We have received your payment for the All Choirs' Conference 2027. Your registration is now confirmed and your ticket is ready."
+          : "Your registration for the All Choirs' Conference 2027 has been confirmed. Keep your registration code handy. Your ticket will be sent after payment is confirmed."}
       </Text>
 
       <Section style={styles.codePanel}>
@@ -70,7 +88,7 @@ export function RegistrationConfirmationEmail({
             <Text style={styles.detailValue}>{familyLabel}</Text>
           </Column>
         </Row>
-        {paymentStatus && (
+        {isPayment && paymentStatus && (
           <Row>
             <Column style={styles.paymentColumn}>
               <Text style={styles.detailLabel}>PAYMENT STATUS</Text>
@@ -87,9 +105,18 @@ export function RegistrationConfirmationEmail({
         )}
       </Section>
 
-      <Button href={ticketUrl} style={styles.button}>
-        VIEW YOUR TICKET
-      </Button>
+      {isPayment && amountLabel && (
+        <Text style={styles.paymentSummary}>
+          Amount paid: <strong>{amountLabel}</strong>
+          {paymentReference ? ` · Reference ${paymentReference}` : ""}
+        </Text>
+      )}
+
+      {ticketUrl && (
+        <Button href={ticketUrl} style={styles.button}>
+          VIEW YOUR TICKET
+        </Button>
+      )}
 
       {whatsappUrl && (
         <Text style={styles.whatsapp}>
@@ -100,7 +127,9 @@ export function RegistrationConfirmationEmail({
       )}
 
       <Text style={styles.note}>
-        Present your ticket QR code at conference check-in.
+        {isPayment
+          ? "Present your ticket QR code at conference check-in."
+          : "We will email your ticket as soon as your payment is confirmed."}
       </Text>
     </BaseEmail>
   );
@@ -184,6 +213,12 @@ const styles = {
     fontWeight: 600,
     lineHeight: "20px",
     margin: "3px 0 0",
+  },
+  paymentSummary: {
+    color: emailColors.body,
+    fontSize: "13px",
+    lineHeight: "20px",
+    margin: "0 0 20px",
   },
   button: {
     backgroundColor: emailColors.accent,

@@ -163,13 +163,13 @@ export function RegistrationForm({
       setError(response.error);
       return;
     }
-    if (response.requiresPayment) {
+    if (!response.ticket) {
       window.location.assign(`/registration/${response.code}`);
       return;
     }
     setSuccess({
       code: response.code,
-      requiresPayment: false,
+      requiresPayment: true,
       ticket: response.ticket,
     });
   });

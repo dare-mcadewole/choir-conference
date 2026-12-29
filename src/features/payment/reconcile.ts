@@ -129,7 +129,13 @@ export async function reconcilePayment(
     for (const registration of rows) {
       if (registration.status !== "PENDING_PAYMENT") continue;
 
-      const token = crypto.randomBytes(32).toString("base64url");
+      const [existingTicket] = await tx
+        .select({ token: tickets.token })
+        .from(tickets)
+        .where(eq(tickets.registrationId, registration.id))
+        .limit(1);
+      const token =
+        existingTicket?.token ?? crypto.randomBytes(32).toString("base64url");
       await tx
         .update(registrations)
         .set({
@@ -140,10 +146,11 @@ export async function reconcilePayment(
           updatedAt: new Date(),
         })
         .where(eq(registrations.id, registration.id));
-      await tx
-        .insert(tickets)
-        .values({ registrationId: registration.id, token })
-        .onConflictDoNothing();
+      if (!existingTicket) {
+        await tx
+          .insert(tickets)
+          .values({ registrationId: registration.id, token });
+      }
       confirmedRegistrationIds.push(registration.id);
     }
 

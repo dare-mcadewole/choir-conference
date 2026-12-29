@@ -22,10 +22,7 @@ import * as emailService from "@/features/email/service";
 import * as paymentService from "@/features/payment/service";
 import type { RegistrationInput } from "./validation";
 import * as institutionService from "@/features/institution/service";
-import {
-  generateRegistrationCode,
-  generateToken,
-} from "@/features/registration/utils";
+import { generateRegistrationCode } from "@/features/registration/utils";
 import type { HistoricalJsonData, TicketDetails } from "@/features/ticket/types";
 
 export async function lookupRegistrant(query: string) {
@@ -404,9 +401,7 @@ export async function createRegistration(input: RegistrationInput) {
   if (!ticketType?.active)
     throw new Error("The required ticket type is unavailable.");
 
-  const confirmed = !settings.requirePayment;
   const registrationCode = generateRegistrationCode(input.fullName);
-  const ticketToken = confirmed ? generateToken() : null;
   const [ticketDetails] = await db
     .select({
       assembly: assemblies.name,
@@ -457,10 +452,8 @@ export async function createRegistration(input: RegistrationInput) {
       institution: category.slug === "student" ? input.institution : null,
       academicLevelId:
         category.slug === "student" ? input.academicLevelId : null,
-      status: "PENDING_PAYMENT", // confirmed ? "CONFIRMED" : "PENDING_PAYMENT",
+      status: "PENDING_PAYMENT",
       registrationCode,
-      ticketToken,
-      confirmedAt: confirmed ? new Date() : null,
     })
     .returning();
   if (!registration) throw new Error("We could not create your registration.");
@@ -474,33 +467,14 @@ export async function createRegistration(input: RegistrationInput) {
         })),
       )
       .onConflictDoNothing();
-  if (confirmed && ticketToken) {
-    await db
-      .insert(tickets)
-      .values({ registrationId: registration.id, token: ticketToken });
-    await emailService.sendRegistrationConfirmationEmail(registration.id);
-  }
+  await emailService.sendRegistrationConfirmationEmail(registration.id);
   return {
     registrationId: registration.id,
     code: registrationCode,
-    requiresPayment: settings.requirePayment,
+    requiresPayment: true,
     ticketPrice: ticketType.price,
     currency: ticketType.currency,
-    ticket:
-      ticketToken && registrationCode && ticketDetails
-        ? {
-            fullName: registration.fullName,
-            code: registrationCode,
-            assembly: ticketDetails.assembly,
-            family: ticketDetails.family,
-            familyAlias: ticketDetails.familyAlias,
-            token: ticketToken,
-            theme: settings.theme,
-            anchorScripture: settings.anchorScripture,
-            amount: ticketType.price,
-            registrationStatus: registration.status,
-          }
-        : null,
+    ticket: null,
   };
 }
 
