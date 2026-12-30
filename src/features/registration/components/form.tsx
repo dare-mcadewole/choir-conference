@@ -1,7 +1,6 @@
 "use client";
 import { useMemo, useState } from "react";
 import { zodResolver } from "@hookform/resolvers/zod";
-import { CheckCircle2 } from "lucide-react";
 import { Controller, useForm } from "react-hook-form";
 import type { z } from "zod";
 import { submitRegistration } from "@/features/registration/actions";
@@ -29,11 +28,7 @@ import { RegistrationErrorDialog } from "./error-dialog";
 import { Field } from "./field";
 import { Input } from "@/components/ui/input";
 import { Gender, VOCAL_PART_OPTIONS, VocalPart } from "@/db/schema";
-import { TicketCard } from "@/features/ticket/components/ticket-card";
-import type {
-  HistoricalJsonData,
-  TicketDetails,
-} from "@/features/ticket/types";
+import type { HistoricalJsonData } from "@/features/ticket/types";
 
 type Option = {
   id: string;
@@ -58,12 +53,6 @@ type Props = {
 const supportTemplate =
   "Hi support, please add my assembly to the choir conference registration site: ";
 
-type SuccessState = {
-  code: string | null;
-  requiresPayment: boolean;
-  ticket: TicketDetails | null;
-};
-
 export function RegistrationForm({
   assemblies,
   categories,
@@ -72,7 +61,6 @@ export function RegistrationForm({
   levels,
   initial,
 }: Props) {
-  const [success, setSuccess] = useState<SuccessState | null>(null);
   const [error, setError] = useState<string | null>(null);
   const supportContact = process.env.NEXT_PUBLIC_SUPPORT_CONTACT;
 
@@ -163,15 +151,13 @@ export function RegistrationForm({
       setError(response.error);
       return;
     }
-    if (!response.ticket) {
-      window.location.assign(`/registration/${response.code}`);
+    if (response.ticket) {
+      window.location.assign(
+        `/ticket/${encodeURIComponent(response.ticket.token)}`,
+      );
       return;
     }
-    setSuccess({
-      code: response.code,
-      requiresPayment: true,
-      ticket: response.ticket,
-    });
+    window.location.assign(`/registration/${response.code}`);
   });
 
   if (!assemblies.length)
@@ -184,29 +170,6 @@ export function RegistrationForm({
         </p>
       </div>
     );
-
-  if (success) {
-    return (
-      <div className="space-y-4">
-        <div className="text-center">
-          <CheckCircle2
-            className="mx-auto text-secondary-600"
-            size={80}
-            strokeWidth={0.75}
-          />
-          <h2 className="mt-4 font-display text-3xl">
-            You&apos;re Registered!
-          </h2>
-          <p className="mt-0.5 text-slate-600">
-            {success.requiresPayment
-              ? "Your registration is awaiting payment confirmation."
-              : "Your digital ticket is ready"}
-          </p>
-        </div>
-        {success.ticket && <TicketCard ticket={success.ticket} />}
-      </div>
-    );
-  }
 
   return (
     <>
