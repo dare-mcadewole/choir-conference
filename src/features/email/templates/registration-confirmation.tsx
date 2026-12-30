@@ -69,7 +69,7 @@ export function RegistrationConfirmationEmail({
       <Text style={styles.paragraph}>
         {isPayment
           ? "We have received your payment for the All Choirs' Conference 2027. Your registration is now confirmed and your ticket is ready."
-          : "Your registration for the All Choirs' Conference 2027 has been confirmed. Keep your registration code handy. Your ticket will be sent after payment is confirmed."}
+          : "Your registration for the All Choirs' Conference 2027 has been confirmed. Your ticket is ready to download now. A separate email will confirm your payment once it is received."}
       </Text>
 
       <Section style={styles.codePanel}>
@@ -129,7 +129,7 @@ export function RegistrationConfirmationEmail({
       <Text style={styles.note}>
         {isPayment
           ? "Present your ticket QR code at conference check-in."
-          : "We will email your ticket as soon as your payment is confirmed."}
+          : "You can download your ticket now. We will email you once your payment is confirmed."}
       </Text>
     </BaseEmail>
   );

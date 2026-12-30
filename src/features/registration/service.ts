@@ -22,7 +22,10 @@ import * as emailService from "@/features/email/service";
 import * as paymentService from "@/features/payment/service";
 import type { RegistrationInput } from "./validation";
 import * as institutionService from "@/features/institution/service";
-import { generateRegistrationCode } from "@/features/registration/utils";
+import {
+  generateRegistrationCode,
+  generateToken,
+} from "@/features/registration/utils";
 import type { HistoricalJsonData, TicketDetails } from "@/features/ticket/types";
 
 export async function lookupRegistrant(query: string) {
@@ -402,6 +405,7 @@ export async function createRegistration(input: RegistrationInput) {
     throw new Error("The required ticket type is unavailable.");
 
   const registrationCode = generateRegistrationCode(input.fullName);
+  const ticketToken = generateToken();
   const [ticketDetails] = await db
     .select({
       assembly: assemblies.name,
@@ -454,6 +458,7 @@ export async function createRegistration(input: RegistrationInput) {
         category.slug === "student" ? input.academicLevelId : null,
       status: "PENDING_PAYMENT",
       registrationCode,
+      ticketToken,
     })
     .returning();
   if (!registration) throw new Error("We could not create your registration.");
@@ -467,6 +472,10 @@ export async function createRegistration(input: RegistrationInput) {
         })),
       )
       .onConflictDoNothing();
+  await db.insert(tickets).values({
+    registrationId: registration.id,
+    token: ticketToken,
+  });
   await emailService.sendRegistrationConfirmationEmail(registration.id);
   return {
     registrationId: registration.id,
@@ -474,7 +483,18 @@ export async function createRegistration(input: RegistrationInput) {
     requiresPayment: true,
     ticketPrice: ticketType.price,
     currency: ticketType.currency,
-    ticket: null,
+    ticket: {
+      fullName: registration.fullName,
+      code: registrationCode,
+      assembly: ticketDetails.assembly,
+      family: ticketDetails.family,
+      familyAlias: ticketDetails.familyAlias,
+      token: ticketToken,
+      theme: settings.theme,
+      anchorScripture: settings.anchorScripture,
+      amount: ticketType.price,
+      registrationStatus: registration.status,
+    },
   };
 }
 
