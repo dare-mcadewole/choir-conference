@@ -25,8 +25,9 @@ export async function GET(request: NextRequest) {
     console.error("Could not verify CGACPay callback.", { paymentId, error });
   }
 
+  const appUrl = process.env.NEXT_PUBLIC_APP_URL?.trim();
   return NextResponse.redirect(
-    new URL(`/payment/result/${paymentId}`, request.url),
+    new URL(`/payment/result/${paymentId}`, appUrl ?? request.url),
     303,
   );
 }
