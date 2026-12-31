@@ -101,7 +101,18 @@ export default async function ConfirmationPage({
               {registration.registrationCode ?? "—"}
             </p>
           </div>
-          <div className="mt-6">
+          {registration.ticketToken && (
+            <Link
+              href={`/ticket/${registration.ticketToken}`}
+              className={cn(
+                buttonVariants({ variant: "secondary", size: "lg" }),
+                "mt-6 w-full",
+              )}
+            >
+              <Ticket size={17} /> View and download ticket
+            </Link>
+          )}
+          <div className="mt-3">
             <PendingRegistrationPayment registrationId={registration.id} />
           </div>
           <Link
